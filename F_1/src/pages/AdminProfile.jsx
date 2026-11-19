@@ -634,7 +634,7 @@ export default function AdminProfile() {
                             name="phone"
                             value={formData.phone}
                             onChange={handleChange}
-                            placeholder="+91 XXXXX XXXXX"
+                            placeholder="+91 98765 43210"
                             className="w-full px-5 py-3 bg-slate-800 border-2 border-slate-600 rounded-lg text-white focus:border-green-500 focus:ring-2 focus:ring-green-500/20 transition outline-none text-base"
                           />
                         </div>
@@ -680,6 +680,7 @@ export default function AdminProfile() {
                           ✅ Save Changes
                         </button>
                         <button
+                          type="button"
                           onClick={() => setIsEditing(false)}
                           className="flex-1 bg-gradient-to-r from-slate-600 to-slate-700 hover:from-slate-700 hover:to-slate-800 text-white font-bold py-3 px-6 rounded-lg transition duration-300 shadow-lg text-base"
                         >

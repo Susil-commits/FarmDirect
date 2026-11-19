@@ -229,7 +229,7 @@ export default function CreateCrop() {
                         Your current KYC status: <strong>{user?.kycStatus || 'Not Submitted'}</strong>
                       </p>
                       <button
-                        onClick={() => navigate('/verification')}
+                        onClick={() => navigate('/farmer/verification')}
                         className="mt-3 px-4 py-2 bg-yellow-600 text-white rounded-lg font-semibold hover:bg-yellow-700 transition-colors"
                       >
                         Complete KYC Now

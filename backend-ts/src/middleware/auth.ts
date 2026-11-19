@@ -24,6 +24,8 @@ export const protect: RequestHandler = async (req, res, next) => {
       } else {
         return next(ApiError.unauthorized('Malformed authorization header'));
       }
+    } else if (req.query && typeof req.query.token === 'string') {
+      token = req.query.token;
     }
 
     if (!token) {

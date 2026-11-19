@@ -131,7 +131,13 @@ export default function AdminNotifications() {
     if (!createForm.title.trim() || !createForm.message.trim()) return;
     try {
       setActionLoading(true);
-      await notificationService.createNotification(createForm);
+      await notificationService.createNotification({
+        title: createForm.title.trim(),
+        message: createForm.message.trim(),
+        recipientType: createForm.recipientType,
+        recipientId: createForm.recipientType === 'specific' ? createForm.recipientId.trim() : undefined,
+        userId: createForm.recipientType === 'specific' ? createForm.recipientId.trim() : undefined,
+      });
       setCreateSuccess(true);
       setShowCreateModal(false);
       setCreateForm({ title: '', message: '', recipientType: 'all', recipientId: '' });

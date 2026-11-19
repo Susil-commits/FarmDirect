@@ -698,6 +698,7 @@ export const proxyDocument = asyncHandler(async (req: Request, res: Response) =>
     'Content-Disposition': 'inline',
     'Cache-Control': 'private, no-cache, no-store, must-revalidate',
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
   });
   res.sendFile(filePath, (err) => {
     if (err && !res.headersSent) {

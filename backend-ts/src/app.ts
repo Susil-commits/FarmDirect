@@ -87,8 +87,8 @@ app.use(helmet({
       frameSrc: ["'self'", "https://api.razorpay.com"],
     },
   },
-  // [FIX L-5] Removed deprecated xXssProtection — CSP handles XSS prevention in modern browsers
-  xFrameOptions: { action: 'deny' },
+  // Use sameorigin so legitimate same-origin document preview iframes work
+  xFrameOptions: { action: 'sameorigin' },
 }));
 
 import { createRateLimitStore } from './config/rateLimiter.js';

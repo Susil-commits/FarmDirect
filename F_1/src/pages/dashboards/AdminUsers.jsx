@@ -6,7 +6,7 @@ import { adminService } from '../../services/appService';
 import PageTransition from '../../components/common/PageTransition.jsx';
 import Card from '../../components/common/Card';
 import LogoutConfirmationModal from '../../components/common/LogoutConfirmationModal';
-import { Users, AlertTriangle, LogOut, Menu, Search, Eye, EyeOff, Trash2, Ban, Lock } from 'lucide-react';
+import { Users, AlertTriangle, LogOut, Menu, Search, Trash2, Ban, Lock } from 'lucide-react';
 
 export default function AdminUsers() {
   const { user, logout } = useAuth();
@@ -19,8 +19,7 @@ export default function AdminUsers() {
   const [filterRole, setFilterRole] = useState('all');
   const [filterVerified, setFilterVerified] = useState('all'); 
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [showPasswords, setShowPasswords] = useState({});
-
+  
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -61,13 +60,6 @@ export default function AdminUsers() {
       </PageTransition>
     );
   }
-
-  const togglePasswordVisibility = (userId) => {
-    setShowPasswords(prev => ({
-      ...prev,
-      [userId]: !prev[userId]
-    }));
-  };
 
   const handleDeleteUser = async (userId) => {
     if (!window.confirm('Are you sure you want to delete this user? This action cannot be undone.')) return;
@@ -305,25 +297,6 @@ export default function AdminUsers() {
                           <div>
                             <p className="text-xs text-gray-600 font-semibold">Member Since</p>
                             <p className="text-sm text-gray-900">{usr.createdAt ? new Date(usr.createdAt).toLocaleDateString() : 'N/A'}</p>
-                          </div>
-                        </div>
-
-                        {}
-                        <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg mb-4">
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <p className="text-xs text-blue-700 font-semibold mb-1">Password</p>
-                              <code className="text-sm text-blue-900 font-mono bg-blue-100 px-2 py-1 rounded">
-                                {showPasswords[usr._id] ? (usr.password || 'N/A') : '••••••••••'}
-                              </code>
-                            </div>
-                            <button
-                              onClick={() => togglePasswordVisibility(usr._id)}
-                              className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition"
-                              title="Toggle password visibility"
-                            >
-                              {showPasswords[usr._id] ? <EyeOff size={18} /> : <Eye size={18} />}
-                            </button>
                           </div>
                         </div>
 

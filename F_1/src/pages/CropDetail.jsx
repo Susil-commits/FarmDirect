@@ -31,7 +31,7 @@ export default function CropDetail() {
   const { addToast } = useToast();
   const { addToCart } = useCart();
 
-  const cropId = params?.cropId || 1;
+  const cropId = params?.cropId;
   const [quantity, setQuantity] = useState(1);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [isInterested, setIsInterested] = useState(false);
@@ -65,6 +65,11 @@ export default function CropDetail() {
 
   useEffect(() => {
     const fetchCropDetails = async () => {
+      if (!cropId) {
+        setError('Crop ID is required');
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         setError(null);
@@ -407,7 +412,7 @@ export default function CropDetail() {
                             onClick={() => setActiveImageIndex(i)}
                             className={`w-2.5 h-2.5 rounded-full transition-all ${i === activeImageIndex ? 'bg-white scale-125 shadow' : 'bg-white/50 hover:bg-white/70'}`}
                           />
-                        )) ?? []}
+                        ))}
                       </div>
                     </>
                   )}
@@ -437,7 +442,7 @@ export default function CropDetail() {
                           }}
                         />
                       </button>
-                    )) ?? []}
+                    ))}
                   </div>
                 )}
                 <div className="p-6">
@@ -582,7 +587,7 @@ export default function CropDetail() {
                             <span className="text-gray-600">{key}</span>
                             <span className="font-semibold text-gray-900">{value}</span>
                           </div>
-                        )) ?? []}
+                        ))}
                       </div>
                     </ScrollAnimation>
                   )}

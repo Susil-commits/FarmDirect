@@ -25,7 +25,7 @@ router.get('/buyer/recommended', protect, authorize(UserRole.Buyer), getRecommen
 router.get('/my-listings', protect, authorize(UserRole.Farmer), getMyListings);
 router.get('/buyer/interested', protect, authorize(UserRole.Buyer), getMyInterestedCrops);
 
-router.get('/farmer/:farmerId', getCropsByFarmer);
+router.get('/farmer/:farmerId', validateObjectId('farmerId'), getCropsByFarmer);
 router.get('/:id', validateObjectId(), optionalProtect, getCropById);
 router.get('/:id/similar', validateObjectId(), getSimilarCrops);
 router.get('/:id/interested-buyers', validateObjectId(), protect, authorize(UserRole.Farmer, UserRole.Admin), getInterestedBuyers);

@@ -97,7 +97,7 @@ export default function EditCrop() {
     const files = Array.from(e.target.files);
     if (files.length === 0) return;
 
-    const totalImages = imagePreview.length + newImages.length + files.length;
+    const totalImages = imagePreview.length + files.length;
     if (totalImages > 5) {
       setError('Maximum 5 images allowed');
       return;

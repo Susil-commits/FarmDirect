@@ -116,7 +116,7 @@ export default function JoinAsFarmer() {
                 variant="primary"
                 size="lg"
                 className="flex items-center gap-2 justify-center bg-[#132E20] hover:bg-[#1B3B2B] text-white font-bold rounded-xl px-8 py-3.5 shadow-lg cursor-pointer"
-                onClick={() => navigate('/auth/register')}
+                onClick={() => navigate('/auth/register?role=farmer')}
               >
                 <Leaf size={20} className="text-[#D97736]" />
                 Start as a Farmer

@@ -358,6 +358,10 @@ export async function searchCrops(req: Request, res: Response, next: NextFunctio
 
 export async function getCropById(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    if (!req.params.id || !mongoose.isValidObjectId(req.params.id)) {
+      sendError(res, 'Valid crop ID is required', 400);
+      return;
+    }
     const crop = await CropListing.findById(req.params.id)
       .populate([
         { path: 'farmerId', select: 'firstName lastName name avatar rating farmName location city state phone' },

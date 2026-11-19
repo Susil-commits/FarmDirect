@@ -111,7 +111,11 @@ function App() {
 
     const currentUserRole = getUserRole();
     const verificationStatus = localStorage.getItem('verificationStatus') || user?.kycStatus;
-    const publicRoutes = ['/auth/login', '/auth/register', '/auth/google/callback', '/auth/github/callback', '/', '/about', '/contact'];
+    const publicRoutes = [
+      '/auth/login', '/auth/register', '/auth/google/callback', '/auth/github/callback',
+      '/', '/about', '/contact', '/privacy', '/terms', '/refund', '/pricing', '/support',
+      '/how-it-works', '/pipeline', '/live-pipeline', '/marketplace'
+    ];
     const isPublicRoute = publicRoutes.includes(currentRoute);
     
     if (user && user.role !== 'admin' && verificationStatus !== 'verified' && !isPublicRoute) {
@@ -234,6 +238,35 @@ function App() {
         return <HowItWorks />;
       case '/messages':
         return user ? <Messages /> : <Login />;
+      case '/verification':
+        return currentUserRole === 'buyer' ? <BuyerVerification /> : (user?.kycStatus === 'pending' || user?.kycSubmittedAt ? <VerificationProgress /> : <FarmerVerification />);
+      case '/unauthorized':
+      case '/forbidden':
+        return (
+          <div className="min-h-[70vh] flex items-center justify-center px-4 py-16 bg-[#FBF8F3]">
+            <div className="max-w-md w-full bg-white p-8 rounded-3xl border border-stone-200 shadow-xl text-center">
+              <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
+                ⚠️
+              </div>
+              <h2 className="font-serif-display text-2xl font-bold text-[#132E20] mb-2">Access Restricted</h2>
+              <p className="text-stone-600 text-sm mb-6">You do not have permission to access this resource or page.</p>
+              <div className="flex gap-3 justify-center">
+                <button
+                  onClick={() => navigate('/marketplace')}
+                  className="px-5 py-2.5 bg-[#132E20] text-white text-sm font-bold rounded-xl hover:bg-[#1B3B2B] transition cursor-pointer"
+                >
+                  Explore Marketplace
+                </button>
+                <button
+                  onClick={() => navigate('/')}
+                  className="px-5 py-2.5 bg-stone-100 text-stone-700 text-sm font-bold rounded-xl hover:bg-stone-200 transition cursor-pointer"
+                >
+                  Home
+                </button>
+              </div>
+            </div>
+          </div>
+        );
       default:
         break;
     }

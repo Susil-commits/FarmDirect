@@ -6,6 +6,7 @@ import { notifyNewNotification, notifyBulkNotification } from '../socket/eventHa
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
 import { parsePagination } from '../utils/pagination.js';
+import { UserRole, NotificationType } from '../types/enums.js';
 
 export const getNotifications = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.user!._id;
@@ -28,13 +29,17 @@ export const getNotifications = asyncHandler(async (req: Request, res: Response)
 
 export const markAsRead = asyncHandler(async (req: Request, res: Response) => {
   const { notificationId } = req.params;
-  const notification = await Notification.findByIdAndUpdate(notificationId, { isRead: true }, { new: true });
+  const notification = await Notification.findOneAndUpdate(
+    { _id: notificationId, userId: req.user!._id },
+    { isRead: true, readAt: new Date() },
+    { new: true },
+  );
   if (!notification) return sendError(res, 'Notification not found', 404);
   res.status(200).json({ success: true, message: 'Notification marked as read', data: notification });
 });
 
 export const markAllAsRead = asyncHandler(async (req: Request, res: Response) => {
-  await Notification.updateMany({ userId: req.user!._id, isRead: false }, { isRead: true });
+  await Notification.updateMany({ userId: req.user!._id, isRead: false }, { isRead: true, readAt: new Date() });
   res.status(200).json({ success: true, message: 'All notifications marked as read' });
 });
 
@@ -55,9 +60,57 @@ export const getUnreadCount = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const createNotification = asyncHandler(async (req: Request, res: Response) => {
-  const { userId, title, message, type, relatedId, actionUrl } = req.body as Record<string, unknown>;
-  const notification = await Notification.create({ userId, title, message, type, relatedId, actionUrl, isRead: false });
-  notifyNewNotification(String(userId), notification);
+  const { userId, recipientId, recipientType, title, message, type, relatedId, actionUrl } = req.body as Record<string, unknown>;
+
+  if (recipientType && recipientType !== 'specific') {
+    const userFilter: Record<string, unknown> = { status: { $ne: 'deleted' } };
+    if (recipientType === 'farmers') userFilter.role = UserRole.Farmer;
+    else if (recipientType === 'buyers') userFilter.role = UserRole.Buyer;
+
+    const users = await User.find(userFilter).select('_id');
+    const userIds = users.map((u) => u._id);
+
+    if (userIds.length === 0) {
+      return res.status(200).json({ success: true, message: 'No recipients matched the criteria', count: 0 });
+    }
+
+    const notifications = userIds.map((uid) => ({
+      userId: uid,
+      title: String(title),
+      message: String(message),
+      type: (type as NotificationType) || NotificationType.General,
+      relatedId: relatedId ? String(relatedId) : null,
+      actionUrl: actionUrl ? String(actionUrl) : null,
+      isRead: false,
+      createdAt: new Date(),
+    }));
+
+    const result = await Notification.insertMany(notifications);
+    notifyBulkNotification(userIds.map((id) => String(id)), {
+      title: String(title),
+      message: String(message),
+      type: (type as NotificationType) || NotificationType.General,
+      _id: result[0]?._id as Types.ObjectId | undefined,
+    });
+
+    return res.status(201).json({ success: true, message: `Notification broadcast to ${result.length} users`, count: result.length });
+  }
+
+  const targetUserId = userId || recipientId;
+  if (!targetUserId) {
+    return sendError(res, 'Target user ID is required', 400);
+  }
+
+  const notification = await Notification.create({
+    userId: targetUserId,
+    title,
+    message,
+    type: type || NotificationType.General,
+    relatedId,
+    actionUrl,
+    isRead: false,
+  });
+  notifyNewNotification(String(targetUserId), notification);
   res.status(201).json({ success: true, message: 'Notification created successfully', data: notification });
 });
 

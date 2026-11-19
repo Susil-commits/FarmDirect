@@ -10,13 +10,14 @@ import { useRouter } from '../hooks/useRouter';
 import { useWishlist } from '../hooks/useWishlist';
 import { cropService, userService } from '../services/appService';
 import { getImageUrl } from '../utils/formatters';
+import SkeletonLoader from '../components/common/SkeletonLoader';
 import ErrorBoundary from '../components/common/ErrorBoundary';
 import TiltCard from '../components/common/TiltCard';
 
 export default function FarmerProfile() {
   const { navigate, params } = useRouter();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
-  const farmerId = params?.farmerId || 1;
+  const farmerId = params?.farmerId;
 
   const [farmer, setFarmer] = useState(null);
   const [crops, setCrops] = useState([]);
@@ -26,6 +27,11 @@ export default function FarmerProfile() {
 
   useEffect(() => {
     const fetchFarmerData = async () => {
+      if (!farmerId) {
+        setError('Farmer ID is required');
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         setError(null);

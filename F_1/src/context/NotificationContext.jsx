@@ -26,7 +26,14 @@ export const NotificationProvider = ({ children }) => {
     setLoading(true);
     try {
       const response = await notificationService.getNotifications({ page });
-      setNotifications(response.notifications || response || []);
+      const list = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.notifications)
+          ? response.notifications
+          : Array.isArray(response)
+            ? response
+            : [];
+      setNotifications(list);
       return response;
     } catch (err) {
       console.error('Failed to fetch notifications:', err);
@@ -38,7 +45,12 @@ export const NotificationProvider = ({ children }) => {
   const fetchUnreadCount = useCallback(async () => {
     try {
       const response = await notificationService.getUnreadCount();
-      setUnreadCount(response.unreadCount || response.count || 0);
+      const count = typeof response?.unreadCount === 'number'
+        ? response.unreadCount
+        : typeof response?.count === 'number'
+          ? response.count
+          : 0;
+      setUnreadCount(count);
     } catch (err) {
       console.debug('Failed to fetch unread count:', err);
     }

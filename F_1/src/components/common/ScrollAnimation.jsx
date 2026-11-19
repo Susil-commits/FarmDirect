@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export default function ScrollAnimation({ children, className = '' }) {
+export default function ScrollAnimation({ children, className = '', style = {} }) {
   const ref = useRef(null);
   const [isVisible, setIsVisible] = useState(false);
 
@@ -38,7 +38,7 @@ export default function ScrollAnimation({ children, className = '' }) {
     <div 
       ref={ref} 
       className={`${className} ${isVisible ? 'visible' : ''}`}
-      style={{ pointerEvents: isVisible ? 'auto' : 'auto' }}
+      style={style}
     >
       {children}
     </div>

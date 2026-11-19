@@ -94,7 +94,7 @@ export const ProtectedRoute = ({
             </span>
           </p>
           <button
-            onClick={() => navigate('/verification')}
+            onClick={() => navigate(user?.role === 'buyer' ? '/buyer/verification' : '/farmer/verification')}
             className="w-full px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors mb-3"
           >
             Complete Verification

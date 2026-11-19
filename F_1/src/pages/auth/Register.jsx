@@ -14,7 +14,10 @@ export default function Register() {
   const formRef = useRef(null);
 
   const [step, setStep] = useState(1); 
-  const [role, setRole] = useState('buyer'); 
+  const [role, setRole] = useState(() => {
+    const qRole = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('role') : null;
+    return qRole === 'farmer' ? 'farmer' : 'buyer';
+  }); 
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',

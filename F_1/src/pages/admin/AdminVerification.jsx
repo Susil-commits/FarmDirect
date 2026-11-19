@@ -20,7 +20,7 @@ export default function AdminVerification() {
   const [showFreezeModal, setShowFreezeModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [verificationRequests, setVerificationRequests] = useState([]);
-  const [_loading, _setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -43,13 +43,15 @@ export default function AdminVerification() {
 
   const fetchVerificationRequests = useCallback(async () => {
     try {
-      _setLoading(true);
+      setLoading(true);
       
-      const [pendingFarmers, pendingBuyers, rejectedFarmers, rejectedBuyers] = await Promise.all([
+      const [pendingFarmers, pendingBuyers, rejectedFarmers, rejectedBuyers, verifiedFarmers, verifiedBuyers] = await Promise.all([
         adminService.getPendingKYC({ role: 'farmer' }),
         adminService.getPendingKYC({ role: 'buyer' }),
         adminService.getRejectedKYC({ role: 'farmer' }),
-        adminService.getRejectedKYC({ role: 'buyer' })
+        adminService.getRejectedKYC({ role: 'buyer' }),
+        adminService.getApprovedFarmers(),
+        adminService.getApprovedBuyers()
       ]);
       
       const mapUser = (u, status, extra = {}) => ({
@@ -79,13 +81,19 @@ export default function AdminVerification() {
         ...rejectedFarmersList.map(u => mapUser(u, 'rejected', { rejectionReason: u.kycRejectionReason || 'No reason provided' })),
         ...rejectedBuyersList.map(u => mapUser(u, 'rejected', { rejectionReason: u.kycRejectionReason || 'No reason provided' }))
       ];
+      const verifiedFarmersList = (verifiedFarmers.data?.data || verifiedFarmers.data || []);
+      const verifiedBuyersList = (verifiedBuyers.data?.data || verifiedBuyers.data || []);
+      const verifiedUsers = [
+        ...verifiedFarmersList.map(u => mapUser(u, 'verified')),
+        ...verifiedBuyersList.map(u => mapUser(u, 'verified'))
+      ];
       
-      setVerificationRequests([...pendingUsers, ...rejectedUsers]);
+      setVerificationRequests([...pendingUsers, ...rejectedUsers, ...verifiedUsers]);
     } catch (error) {
       console.error('Failed to fetch verification requests:', error);
       setVerificationRequests([]);
     } finally {
-      _setLoading(false);
+      setLoading(false);
     }
   }, []);
 
@@ -259,7 +267,16 @@ export default function AdminVerification() {
 
             {}
             <div className="space-y-3">
-              {filteredRequests.map(req => (
+              {loading ? (
+                <Card>
+                  <div className="p-8 text-center text-gray-500 flex flex-col items-center justify-center">
+                    <div className="w-8 h-8 rounded-full border-4 border-gray-200 border-t-green-600 animate-spin mb-3"></div>
+                    <p>Loading verification requests...</p>
+                  </div>
+                </Card>
+              ) : (
+                <>
+                  {filteredRequests.map(req => (
                 <Card
                   key={req.id}
                   hover
@@ -295,6 +312,8 @@ export default function AdminVerification() {
                     <p>No {activeTab} requests</p>
                   </div>
                 </Card>
+              )}
+                </>
               )}
             </div>
           </div>

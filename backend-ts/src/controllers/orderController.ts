@@ -546,8 +546,10 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
       return;
     }
 
-    const isBuyer = (order.buyerId as { _id: { toString: () => string } })._id.toString() === req.user!._id.toString();
-    const isFarmer = (order.farmerId as { _id: { toString: () => string } })._id.toString() === req.user!._id.toString();
+    const buyerId = (order.buyerId as any)?._id || order.buyerId;
+    const farmerId = (order.farmerId as any)?._id || order.farmerId;
+    const isBuyer = buyerId ? buyerId.toString() === req.user!._id.toString() : false;
+    const isFarmer = farmerId ? farmerId.toString() === req.user!._id.toString() : false;
     const isAdmin = req.user!.role === 'admin';
     if (!isBuyer && !isFarmer && !isAdmin) {
       sendError(res, 'Not authorized to view this order', 403);
