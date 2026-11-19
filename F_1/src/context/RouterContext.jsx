@@ -4,6 +4,9 @@ import { createContext, useState, useContext, useMemo, useEffect } from 'react';
 export const RouterContext = createContext();
 
 const ROUTE_PATTERNS = [
+  { pattern: '/buyer/orders/', paramName: 'id' },
+  { pattern: '/farmer/orders/', paramName: 'id' },
+  { pattern: '/farmer/crops/', paramName: 'cropId' },
   { pattern: '/crop/', paramName: 'cropId' },
   { pattern: '/edit-crop/', paramName: 'cropId' },
   { pattern: '/farmer/', paramName: 'farmerId' },

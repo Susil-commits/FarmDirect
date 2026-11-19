@@ -78,7 +78,7 @@ export default function ProductReviews({ productId }) {
       setTimeout(() => fetchReviews(), 1500);
     } catch (error) {
       console.error('Failed to submit review:', error);
-      addToast(error.response?.data?.message || 'Failed to submit review', 'error');
+      addToast(error?.response?.data?.message || error?.message || 'Failed to submit review', 'error');
     }
   };
 

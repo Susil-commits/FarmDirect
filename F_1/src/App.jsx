@@ -193,11 +193,17 @@ function App() {
       case '/kyc-sorry':
         return user ? <KYCSorry /> : <Home />;
       case '/farmer/dashboard':
+      case '/farmer/negotiations':
+      case '/farmer/inventory':
+        return currentUserRole === 'farmer' ? <FarmerDashboard /> : <Home />;
+      case '/farmer/orders':
         return currentUserRole === 'farmer' ? <FarmerDashboard /> : <Home />;
       case '/farmer/verification':
         return currentUserRole === 'farmer' ? <FarmerVerification /> : <Home />;
       case '/buyer/dashboard':
         return currentUserRole === 'buyer' ? <BuyerDashboard /> : <Home />;
+      case '/buyer/orders':
+        return user ? <OrderTracking /> : <Login />;
       case '/buyer/verification':
         return currentUserRole === 'buyer' ? <BuyerVerification /> : <Home />;
       case '/admin/dashboard':
@@ -271,17 +277,20 @@ function App() {
         break;
     }
 
+    if (routePath.startsWith('/order/') || routePath.startsWith('/buyer/orders/') || routePath.startsWith('/farmer/orders/')) {
+      return user ? <OrderDetails /> : <Login />;
+    }
     if (routePath.startsWith('/crop/')) {
       return <CropDetail />;
     }
     if (routePath.startsWith('/edit-crop/')) {
       return currentUserRole === 'farmer' ? <EditCrop /> : <Home />;
     }
+    if (routePath.startsWith('/farmer/crops/')) {
+      return currentUserRole === 'farmer' ? <EditCrop /> : <CropDetail />;
+    }
     if (routePath.startsWith('/farmer/')) {
       return <FarmerProfile />;
-    }
-    if (routePath.startsWith('/order/')) {
-      return user ? <OrderDetails /> : <Login />;
     }
 
     return <Home />;
