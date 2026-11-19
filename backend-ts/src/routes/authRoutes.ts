@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   register, login, getCurrentUser, updateProfile, logout, refreshTokenHandler,
-  submitKYCDocuments, deleteAccount, completeOnboarding,
+  submitKYCDocuments, deleteAccount, freezeAccount, completeOnboarding,
   forgotPassword, resetPassword, updatePassword,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/auth.js';
@@ -65,6 +65,7 @@ router.put('/update-profile', protect, trimStrings, updateProfile);
 router.put('/update-password', protect, trimStrings, validateRequest({ body: updatePasswordSchema }), updatePassword);
 router.post('/logout', protect, logout);
 router.post('/delete-account', protect, deleteAccount);
+router.post('/freeze-account', protect, freezeAccount);
 router.post('/complete-onboarding', protect, trimStrings, completeOnboarding);
 
 router.post('/kyc/submit', protect, kycLimiter, uploadMultipleFiles('kyc_documents', 10), submitKYCDocuments);

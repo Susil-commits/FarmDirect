@@ -4,7 +4,7 @@ import * as adminController from '../controllers/adminController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { uploadProfilePicture } from '../middleware/localUpload.js';
 import { UserRole } from '../types/enums.js';
-import validateRequest from '../middleware/validator.js';
+import validateRequest, { validateObjectId } from '../middleware/validator.js';
 import { updateUserProfileSchema, addAddressSchema } from '../schemas/userSchemas.js';
 
 const router = Router();
@@ -18,7 +18,7 @@ router.post('/address', protect, validateRequest({ body: addAddressSchema }), us
 router.get('/addresses', protect, userController.getAddresses);
 router.delete('/address/:addressId', protect, userController.deleteAddress);
 
-router.get('/farmer/:farmerId', userController.getFarmerProfile);
+router.get('/farmer/:farmerId', validateObjectId('farmerId'), userController.getFarmerProfile);
 
 router.get('/all/buyers', protect, authorize(UserRole.Admin), userController.getAllBuyers);
 router.get('/all/farmers', protect, authorize(UserRole.Admin), userController.getAllFarmers);

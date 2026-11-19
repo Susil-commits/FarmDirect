@@ -4,7 +4,7 @@ import { useRouter } from '../context/RouterContext';
 import { useToast } from '../context/ToastContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
-import { adminService, authServiceExtended, orderService } from '../services/appService';
+import { authService, authServiceExtended, orderService } from '../services/appService';
 import PageTransition from '../components/common/PageTransition.jsx';
 import Button from '../components/common/Button';
 import Avatar from '../components/common/Avatar';
@@ -28,6 +28,10 @@ export default function UserProfile() {
   const [showFreezeModal, setShowFreezeModal] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [passwordLoading, setPasswordLoading] = useState(false);
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [addresses, setAddresses] = useState([]);
@@ -119,18 +123,29 @@ export default function UserProfile() {
 
   const handleAddAddress = async () => {
     if (!newAddress.street || !newAddress.city || !newAddress.state) {
-      addToast('Please fill required fields', 'warning');
+      addToast('Please fill required fields (Street, City, State)', 'warning');
+      return;
+    }
+    if (newAddress.pincode && !/^\d{6}$/.test(newAddress.pincode.trim())) {
+      addToast('Pincode must be a 6-digit number', 'warning');
       return;
     }
     try {
       const { userService } = await import('../services/appService');
-      await userService.addAddress(newAddress);
-      addToast('Address added', 'success');
+      await userService.addAddress({
+        streetAddress: newAddress.street.trim(),
+        street: newAddress.street.trim(),
+        city: newAddress.city.trim(),
+        state: newAddress.state.trim(),
+        pincode: newAddress.pincode ? newAddress.pincode.trim() : undefined,
+        label: newAddress.label ? newAddress.label.trim() : undefined,
+      });
+      addToast('Address added successfully', 'success');
       setShowAddAddress(false);
       setNewAddress({ label: '', street: '', city: '', state: '', pincode: '' });
       fetchAddresses();
-    } catch {
-      addToast('Failed to add address', 'error');
+    } catch (err) {
+      addToast(err?.response?.data?.message || err?.message || 'Failed to add address', 'error');
     }
   };
 
@@ -154,12 +169,12 @@ export default function UserProfile() {
 
   const handleFreezeAccount = async () => {
     try {
-      await adminService.toggleUserStatus(user.id, 'frozen', 'User requested account freeze');
-      addToast('Account frozen. Contact support to reactivate.', 'success');
+      await authServiceExtended.freezeAccount();
+      addToast('Account frozen. Contact support or log in to reactivate.', 'success');
       setShowFreezeModal(false);
       setTimeout(() => { logout(); navigate('/'); }, 2000);
     } catch (error) {
-      addToast(error?.message || 'Failed to freeze account', 'error');
+      addToast(error?.response?.data?.message || error?.message || 'Failed to freeze account', 'error');
     }
   };
 
@@ -168,14 +183,53 @@ export default function UserProfile() {
       addToast('Please type the correct text to confirm', 'error');
       return;
     }
+    if (!deletePassword) {
+      addToast('Password confirmation is required to delete your account', 'error');
+      return;
+    }
     try {
-      await authServiceExtended.deleteAccount();
+      await authServiceExtended.deleteAccount({ password: deletePassword });
       addToast('Account permanently deleted.', 'success');
       setShowDeleteModal(false);
       setDeleteConfirmation('');
+      setDeletePassword('');
       setTimeout(() => { logout(); navigate('/'); }, 1500);
     } catch (error) {
-      addToast(error?.message || 'Failed to delete account', 'error');
+      addToast(error?.response?.data?.message || error?.message || 'Failed to delete account', 'error');
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e?.preventDefault?.();
+    if (!passwordForm.currentPassword) {
+      addToast('Current password is required', 'error');
+      return;
+    }
+    if (!passwordForm.newPassword || passwordForm.newPassword.length < 8) {
+      addToast('New password must be at least 8 characters long', 'error');
+      return;
+    }
+    if (!/[A-Z]/.test(passwordForm.newPassword) || !/[a-z]/.test(passwordForm.newPassword) || !/[0-9]/.test(passwordForm.newPassword)) {
+      addToast('Password must contain uppercase, lowercase, and a number', 'error');
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      addToast('New passwords do not match', 'error');
+      return;
+    }
+    try {
+      setPasswordLoading(true);
+      await authService.updatePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      addToast('Password updated successfully', 'success');
+      setShowChangePasswordModal(false);
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (error) {
+      addToast(error?.response?.data?.message || error?.message || 'Failed to update password', 'error');
+    } finally {
+      setPasswordLoading(false);
     }
   };
 
@@ -487,7 +541,7 @@ export default function UserProfile() {
                           {addr.label && <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-bold rounded-full">{addr.label}</span>}
                           <span className="text-xs text-gray-400">{addr.pincode}</span>
                         </div>
-                        <p className="text-gray-900 font-semibold">{addr.street}</p>
+                        <p className="text-gray-900 font-semibold">{addr.streetAddress || addr.street || "Address"}</p>
                         <p className="text-gray-500 text-sm">{addr.city}, {addr.state}</p>
                       </div>
                       <button onClick={() => handleDeleteAddress(addr._id)} className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition">
@@ -630,15 +684,72 @@ export default function UserProfile() {
             <div className="p-6">
               <h3 className="text-xl font-bold mb-3 flex items-center gap-2 text-red-600"><AlertTriangle size={20} /> Delete Account</h3>
               <p className="text-gray-600 mb-4">This action is <strong>permanent and irreversible</strong>.</p>
-              <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-                <p className="text-sm text-red-700 mb-3">Type <strong>"delete my account"</strong> to confirm:</p>
-                <input type="text" value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder="Type here..." className="w-full px-3 py-2 border border-red-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500 text-sm" />
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6 space-y-3">
+                <div>
+                  <p className="text-sm text-red-700 mb-1">Type <strong>"delete my account"</strong> to confirm:</p>
+                  <input type="text" value={deleteConfirmation} onChange={(e) => setDeleteConfirmation(e.target.value)} placeholder="Type delete my account..." className="w-full px-3 py-2 border border-red-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500 text-sm" />
+                </div>
+                <div>
+                  <p className="text-sm text-red-700 mb-1">Enter your password to verify ownership:</p>
+                  <input type="password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} placeholder="Your account password..." className="w-full px-3 py-2 border border-red-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500 text-sm" />
+                </div>
               </div>
               <div className="flex gap-3">
-                <Button onClick={() => { setShowDeleteModal(false); setDeleteConfirmation(''); }} variant="secondary" className="flex-1">Cancel</Button>
-                <Button onClick={handleDeleteAccount} variant="danger" className="flex-1" disabled={deleteConfirmation.toLowerCase() !== 'delete my account'}>Delete Permanently</Button>
+                <Button onClick={() => { setShowDeleteModal(false); setDeleteConfirmation(''); setDeletePassword(''); }} variant="secondary" className="flex-1">Cancel</Button>
+                <Button onClick={handleDeleteAccount} variant="danger" className="flex-1" disabled={deleteConfirmation.toLowerCase() !== 'delete my account' || !deletePassword}>Delete Permanently</Button>
               </div>
             </div>
+          </Card>
+        </div>
+      )}
+
+      {showChangePasswordModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <Card className="max-w-md w-full">
+            <form onSubmit={handleChangePassword} className="p-6">
+              <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2"><Lock size={20} className="text-emerald-600" /> Change Password</h3>
+              <div className="space-y-4 mb-6">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Current Password *</label>
+                  <input
+                    type="password"
+                    required
+                    value={passwordForm.currentPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                    placeholder="Enter current password"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">New Password * (Min 8 chars, 1 uppercase, 1 lowercase, 1 number)</label>
+                  <input
+                    type="password"
+                    required
+                    value={passwordForm.newPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                    placeholder="Enter new password"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Confirm New Password *</label>
+                  <input
+                    type="password"
+                    required
+                    value={passwordForm.confirmPassword}
+                    onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                    placeholder="Confirm new password"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <Button type="button" onClick={() => { setShowChangePasswordModal(false); setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' }); }} variant="secondary" className="flex-1">Cancel</Button>
+                <Button type="submit" variant="primary" className="flex-1" disabled={passwordLoading}>
+                  {passwordLoading ? 'Updating...' : 'Update Password'}
+                </Button>
+              </div>
+            </form>
           </Card>
         </div>
       )}

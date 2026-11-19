@@ -703,7 +703,7 @@ export async function deleteAccount(req: Request, res: Response, next: NextFunct
       await Review.deleteMany({ userId }, { session });
       await Wishlist.deleteMany({ userId }, { session });
       await Notification.deleteMany({ userId }, { session });
-      await Cart.deleteMany({ buyerId: userId }, { session });
+      await Cart.deleteMany({ userId }, { session });
       await Negotiation.deleteMany({ $or: [{ buyerId: userId }, { farmerId: userId }] }, { session });
       await Message.deleteMany({ $or: [{ senderId: userId }, { receiverId: userId }] }, { session });
       await AiConversation.deleteMany({ userId }, { session });
@@ -746,6 +746,42 @@ export async function deleteAccount(req: Request, res: Response, next: NextFunct
     await session.endSession();
   }
 }
+
+export async function freezeAccount(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const userId = req.user!._id;
+    const user = await User.findById(userId);
+    if (!user) {
+      sendError(res, 'User not found', 404);
+      return;
+    }
+
+    user.status = UserStatus.Suspended;
+    user.suspensionReason = 'User requested account freeze';
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+
+    const refreshToken = extractRefreshToken(req);
+    if (refreshToken) {
+      const decoded = verifyRefreshToken(refreshToken);
+      if (decoded?.jti) {
+        await revokeToken(decoded.jti);
+      }
+    }
+
+    disconnectUserSockets(String(userId));
+    res.clearCookie('refreshToken', getRefreshTokenCookieOptions());
+
+    res.status(200).json({
+      success: true,
+      message: 'Account frozen successfully. Contact support to reactivate.',
+    });
+  } catch (error) {
+    logger.error({ err: error }, 'Account freeze error');
+    next(error);
+  }
+}
+
 
 export async function completeOnboarding(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {

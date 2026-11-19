@@ -473,13 +473,53 @@ export const updateOrderStatus = asyncHandler(async (req: Request, res: Response
   res.status(200).json({ success: true, message: 'Order status updated by admin', data: order });
 });
 
-export const sendAnnouncement = asyncHandler(async (_req: Request, res: Response) => {
-  res.status(501).json({ success: false, message: 'Announcement broadcast is not yet implemented' });
+export const sendAnnouncement = asyncHandler(async (req: Request, res: Response) => {
+  const { title, message } = req.body as { title: string; message: string };
+  if (!title || typeof title !== 'string' || !message || typeof message !== 'string') {
+    return sendError(res, 'Valid title and message are required', 400);
+  }
+  const users = await User.find({ status: UserStatus.Active }, '_id').lean();
+  const notifs = users.map((u) => ({
+    userId: u._id,
+    title: title.trim(),
+    message: message.trim(),
+    type: 'announcement',
+    priority: 'high',
+    recipientType: 'all',
+  }));
+  if (notifs.length > 0) {
+    await Notification.insertMany(notifs);
+  }
+  const adminUser = req.user as AdminUser | undefined;
+  if (adminUser) {
+    await logAdminAction(
+      adminUser._id,
+      'send_announcement',
+      'platform',
+      adminUser._id,
+      { title: title.trim(), recipientCount: notifs.length },
+      message.trim(),
+    );
+  }
+  res.status(200).json({ success: true, message: `Announcement sent to ${notifs.length} users` });
 });
 
 export const getSystemLogs = asyncHandler(async (req: Request, res: Response) => {
-  const { page = '1', limit = '50' } = req.query as Record<string, string>;
-  res.status(501).json({ success: false, message: 'System logs are not yet implemented', data: [], pagination: { page: Number(page), limit: Number(limit), total: 0 } });
+  const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 100 });
+  const [logs, total] = await Promise.all([
+    AuditLog.find()
+      .populate('adminId', 'firstName lastName email')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    AuditLog.countDocuments(),
+  ]);
+  res.status(200).json({
+    success: true,
+    data: logs,
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+  });
 });
 
 export const getUsersWithCrops = asyncHandler(async (req: Request, res: Response) => {

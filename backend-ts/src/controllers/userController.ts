@@ -3,7 +3,8 @@ import CropListing from '../models/CropListing.js';
 import Order from '../models/Order.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { sendError } from '../utils/apiResponse.js';
-import { OrderStatus, UserRole } from '../types/enums.js';
+import { OrderStatus, UserRole, KycStatus } from '../types/enums.js';
+import mongoose from 'mongoose';
 import type { Request, Response } from 'express';
 import { parsePagination } from '../utils/pagination.js';
 
@@ -14,12 +15,24 @@ export const getUserProfile = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const updateUserProfile = asyncHandler(async (req: Request, res: Response) => {
-  const { firstName, lastName, phone, bio, profilePicture } = req.body as Record<string, unknown>;
+  const { name, firstName, lastName, phone, bio, profilePicture, address, location, city, state, pincode, farmName } = req.body as Record<string, unknown>;
   const updateData: Record<string, unknown> = { updatedAt: new Date() };
-  if (typeof firstName === 'string') updateData.firstName = firstName.trim();
+  if (typeof name === 'string' && name.trim()) {
+    updateData.name = name.trim();
+    const parts = name.trim().split(' ');
+    updateData.firstName = parts[0];
+    updateData.lastName = parts.slice(1).join(' ') || parts[0];
+  }
+  if (typeof firstName === 'string' && firstName.trim()) updateData.firstName = firstName.trim();
   if (typeof lastName === 'string') updateData.lastName = lastName.trim();
   if (typeof phone === 'string') updateData.phone = phone.trim();
   if (typeof bio === 'string') updateData.bio = bio.trim();
+  if (typeof address === 'string') updateData.address = address.trim();
+  if (typeof location === 'string') updateData.location = location.trim();
+  if (typeof city === 'string') updateData.city = city.trim();
+  if (typeof state === 'string') updateData.state = state.trim();
+  if (typeof pincode === 'string') updateData.pincode = pincode.trim();
+  if (typeof farmName === 'string') updateData.farmName = farmName.trim();
   if (typeof profilePicture === 'string') updateData.profilePicture = profilePicture.trim();
 
   const user = await User.findByIdAndUpdate(
@@ -44,17 +57,20 @@ export const updateProfilePicture = asyncHandler(async (req: Request, res: Respo
 
 export const addAddress = asyncHandler(async (req: Request, res: Response) => {
   const body = req.body as {
-    streetAddress: string; area?: string; city?: string; state?: string;
+    streetAddress?: string; street?: string; area?: string; city?: string; state?: string;
     pincode?: string; latitude?: number; longitude?: number; isDefault?: boolean;
   };
   const user = await User.findById(req.user!._id);
   if (!user) { sendError(res, 'User not found', 404); return; }
 
+  const streetAddress = (body.streetAddress || body.street || '').trim();
+  if (!streetAddress) { sendError(res, 'Street address is required', 400); return; }
+
   if (!user.addresses) user.addresses = [];
   if (body.isDefault) user.addresses.forEach((addr) => (addr.isDefault = false));
 
   user.addresses.push({
-    streetAddress: body.streetAddress,
+    streetAddress,
     area: body.area,
     city: body.city,
     state: body.state,
@@ -84,6 +100,9 @@ export const deleteAddress = asyncHandler(async (req: Request, res: Response) =>
 
 export const getFarmerProfile = asyncHandler(async (req: Request, res: Response) => {
   const { farmerId } = req.params;
+  if (!farmerId || !mongoose.isValidObjectId(farmerId)) {
+    return sendError(res, 'Valid farmer ID is required', 400);
+  }
   const farmer = await User.findById(farmerId).lean().select('firstName lastName farmName rating totalReviews profilePicture bio address cropsGrown kycStatus city state createdAt');
   if (!farmer || farmer.role !== UserRole.Farmer) return sendError(res, 'Farmer not found', 404);
 
@@ -130,8 +149,11 @@ export const getAllFarmers = asyncHandler(async (req: Request, res: Response) =>
       { email: { $regex: escaped, $options: 'i' } },
     ];
   }
-  if (typeof kycStatus === 'string' && ['pending', 'approved', 'rejected', 'not_submitted'].includes(kycStatus)) {
-    query.kycStatus = kycStatus;
+  if (typeof kycStatus === 'string') {
+    const normKyc = kycStatus === 'approved' ? KycStatus.Verified : kycStatus;
+    if ([KycStatus.NotSubmitted, KycStatus.Pending, KycStatus.Verified, KycStatus.Rejected].includes(normKyc as KycStatus)) {
+      query.kycStatus = normKyc;
+    }
   }
   const [farmers, total] = await Promise.all([
     User.find(query).lean().select('-password').skip(skip).limit(limit).sort({ createdAt: -1 }),

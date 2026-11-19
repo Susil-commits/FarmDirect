@@ -526,7 +526,9 @@ export async function getOrders(req: Request, res: Response, next: NextFunction)
     ]);
 
     res.status(200).json({
+      success: true,
       orders,
+      data: orders,
       pagination: { total, page, limit, pages: Math.ceil(total / limit) },
     });
   } catch (error) {
@@ -538,8 +540,8 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
   try {
     const order = await Order.findById(req.params.id).lean()
       .populate('cropId')
-      .populate('buyerId', 'firstName lastName name phone email city state avatar')
-      .populate('farmerId', 'firstName lastName name phone farmName city state avatar');
+      .populate('buyerId', 'firstName lastName name phone email city state profilePicture avatar')
+      .populate('farmerId', 'firstName lastName name phone farmName city state profilePicture avatar');
 
     if (!order) {
       sendError(res, 'Order not found', 404);
@@ -555,7 +557,7 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
       sendError(res, 'Not authorized to view this order', 403);
       return;
     }
-    res.status(200).json({ order });
+    res.status(200).json({ success: true, order, data: order });
   } catch (error) {
     next(error);
   }
@@ -631,7 +633,7 @@ export async function updateOrderStatus(req: Request, res: Response, next: NextF
     }
 
     notifyOrderUpdate(order, 'order:statusUpdated');
-    res.status(200).json({ message: `Order status updated to "${status}"`, order });
+    res.status(200).json({ success: true, message: `Order status updated to "${status}"`, order, data: order });
   } catch (error) {
     next(error);
   }

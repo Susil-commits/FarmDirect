@@ -154,5 +154,6 @@ export const adminService = {
 
 export const authServiceExtended = {
   completeOnboarding: (data) => api.post('/auth/complete-onboarding', data),
-  deleteAccount: () => api.post('/auth/delete-account')
+  freezeAccount: () => api.post('/auth/freeze-account'),
+  deleteAccount: (data) => api.post('/auth/delete-account', data)
 };

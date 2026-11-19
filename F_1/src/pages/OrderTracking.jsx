@@ -74,7 +74,7 @@ export default function OrderTracking() {
   const fetchOrders = async () => {
     try {
       const data = await orderService.getOrders();
-      const allOrders = data.data || [];
+      const allOrders = data.orders || data.data?.orders || data.data || [];
 
       const activeOrders = allOrders.filter(o => !['completed', 'cancelled'].includes(o.orderStatus));
       setOrders(activeOrders);

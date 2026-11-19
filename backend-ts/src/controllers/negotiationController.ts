@@ -261,11 +261,11 @@ export async function getNegotiations(req: Request, res: Response, next: NextFun
     
     const negotiations = await Negotiation.find(query)
       .populate('cropId', 'cropName images price unit availability')
-      .populate('buyerId', 'firstName lastName name avatar')
-      .populate('farmerId', 'firstName lastName farmName avatar')
+      .populate('buyerId', 'firstName lastName name profilePicture avatar')
+      .populate('farmerId', 'firstName lastName farmName profilePicture avatar')
       .sort({ updatedAt: -1 });
 
-    res.status(200).json({ negotiations });
+    res.status(200).json({ success: true, negotiations, data: negotiations });
   } catch (error) {
     next(error);
   }
