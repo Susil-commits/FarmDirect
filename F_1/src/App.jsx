@@ -110,13 +110,14 @@ function App() {
     };
 
     const currentUserRole = getUserRole();
+    const routePath = typeof currentRoute === 'string' ? (currentRoute.split('?')[0] || '/') : '/';
     const verificationStatus = localStorage.getItem('verificationStatus') || user?.kycStatus;
     const publicRoutes = [
       '/auth/login', '/auth/register', '/auth/google/callback', '/auth/github/callback',
       '/', '/about', '/contact', '/privacy', '/terms', '/refund', '/pricing', '/support',
       '/how-it-works', '/pipeline', '/live-pipeline', '/marketplace'
     ];
-    const isPublicRoute = publicRoutes.includes(currentRoute);
+    const isPublicRoute = publicRoutes.includes(routePath);
     
     if (user && user.role !== 'admin' && verificationStatus !== 'verified' && !isPublicRoute) {
       const isExistingKYCUser = !!(user?.kycSubmittedAt || (user?.kycDocuments && Object.keys(user.kycDocuments).length > 0));
@@ -144,9 +145,8 @@ function App() {
       }
     }
 
-    const routePath = typeof currentRoute === 'string' ? currentRoute.split('?')[0] : '/';
-
     switch (routePath) {
+      case '':
       case '/':
         return <Home />;
       case '/pipeline':
@@ -293,7 +293,33 @@ function App() {
       return <FarmerProfile />;
     }
 
-    return <Home />;
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center px-4 py-16 bg-[#FBF8F3]">
+        <div className="max-w-md w-full bg-white p-8 rounded-3xl border border-stone-200 shadow-xl text-center">
+          <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-[#132E20] flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
+            404
+          </div>
+          <h2 className="font-serif-display text-2xl font-bold text-[#132E20] mb-2">Page Not Found</h2>
+          <p className="text-stone-600 text-sm mb-6">
+            The page <code className="px-1.5 py-0.5 bg-stone-100 rounded text-xs">{routePath}</code> could not be found.
+          </p>
+          <div className="flex gap-3 justify-center">
+            <button
+              onClick={() => navigate('/marketplace')}
+              className="px-5 py-2.5 bg-[#132E20] text-white text-sm font-bold rounded-xl hover:bg-[#1B3B2B] transition cursor-pointer"
+            >
+              Browse Marketplace
+            </button>
+            <button
+              onClick={() => navigate('/')}
+              className="px-5 py-2.5 bg-stone-100 text-stone-700 text-sm font-bold rounded-xl hover:bg-stone-200 transition cursor-pointer"
+            >
+              Return Home
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (

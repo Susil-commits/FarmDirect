@@ -185,7 +185,7 @@ def generate_price_forecast(
         residuals = (test_prices - model_preds).tolist()
 
     model_mape = calculate_mape(test_prices, np.array(model_preds))
-    beats_baseline = model_mape <= baseline_mape or (baseline_mape - model_mape) > -0.5
+    beats_baseline = bool(model_mape <= baseline_mape)
 
     # 4. Generate Future Forecast Points using Recursive Autoregressive Extrapolation
     last_date = dates[-1].to_pydatetime()

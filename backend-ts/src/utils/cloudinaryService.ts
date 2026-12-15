@@ -70,6 +70,10 @@ export async function uploadFile(
       console.error('Cloudinary upload failed — falling back to local storage:', message);
     }
 
+    if (env.isProd) {
+      throw new Error(`Cloudinary upload failed in production: ${message}`);
+    }
+
     const local = saveToLocalStorage(fileBuffer, fileName, folder);
     return { url: local.url, fileName: local.fileName, fileSize: local.fileSize };
   }

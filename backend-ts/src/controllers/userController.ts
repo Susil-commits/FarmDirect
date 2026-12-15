@@ -33,7 +33,13 @@ export const updateUserProfile = asyncHandler(async (req: Request, res: Response
   if (typeof state === 'string') updateData.state = state.trim();
   if (typeof pincode === 'string') updateData.pincode = pincode.trim();
   if (typeof farmName === 'string') updateData.farmName = farmName.trim();
-  if (typeof profilePicture === 'string') updateData.profilePicture = profilePicture.trim();
+  if (typeof profilePicture === 'string') {
+    const trimmedPic = profilePicture.trim();
+    if (trimmedPic && !/^https:\/\/res\.cloudinary\.com\//.test(trimmedPic)) {
+      return sendError(res, 'Profile picture must be a valid Cloudinary URL', 400);
+    }
+    updateData.profilePicture = trimmedPic;
+  }
 
   const user = await User.findByIdAndUpdate(
     req.user!._id,

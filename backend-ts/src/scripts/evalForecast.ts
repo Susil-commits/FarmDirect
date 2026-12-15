@@ -241,7 +241,7 @@ async function runForecastEval() {
         }
       }
       const coveragePct = Number(((insideInterval / TEST_HORIZON) * 100).toFixed(1));
-      const beats = modelMape <= baselineMape || (baselineMape - modelMape) > -0.5;
+      const beats = modelMape <= baselineMape;
 
       resultsTable.push({
         cropName: b.cropName,

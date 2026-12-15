@@ -1,21 +1,5 @@
 import './utils/localStoragePatch.js'
 
-// Clean up any legacy Service Worker from PWA to prevent cached stale bundles
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((registrations) => {
-    for (const registration of registrations) {
-      registration.unregister();
-    }
-  });
-  if ('caches' in window) {
-    caches.keys().then((names) => {
-      for (const name of names) {
-        caches.delete(name);
-      }
-    });
-  }
-}
-
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
@@ -26,6 +10,7 @@ import { RouterProvider } from './context/RouterContext'
 import { LoadingProvider } from './context/LoadingContext'
 import { SocketProvider } from './context/SocketContext'
 import ErrorBoundary from './components/common/ErrorBoundary'
+import QueryProvider from './components/common/QueryProvider'
 
 let pageLoadedSuccessfully = false;
 window.addEventListener('load', () => {
@@ -66,15 +51,17 @@ window.onerror = function(message, source, lineno, colno, error) {
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ErrorBoundary>
-      <AuthProvider>
-        <RouterProvider>
-          <LoadingProvider>
-            <SocketProvider>
-              <App />
-            </SocketProvider>
-          </LoadingProvider>
-        </RouterProvider>
-      </AuthProvider>
+      <QueryProvider>
+        <AuthProvider>
+          <RouterProvider>
+            <LoadingProvider>
+              <SocketProvider>
+                <App />
+              </SocketProvider>
+            </LoadingProvider>
+          </RouterProvider>
+        </AuthProvider>
+      </QueryProvider>
     </ErrorBoundary>
   </StrictMode>,
 )
