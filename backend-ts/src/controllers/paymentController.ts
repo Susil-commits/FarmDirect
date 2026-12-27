@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Notification from '../models/Notification.js';
 import { getRazorpayInstance, isRazorpayConfigured } from '../config/razorpay.js';
@@ -37,7 +38,9 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
     else if (orderId) ids = [orderId];
     else { sendError(res, 'orderId or orderIds is required', 400); return; }
 
-    const orders = await Order.find({ _id: { $in: ids }, buyerId: req.user!._id });
+    const validIds = ids.filter((id) => typeof id === 'string' && mongoose.isValidObjectId(id));
+    if (validIds.length === 0) { sendError(res, 'Valid orderId(s) are required', 400); return; }
+    const orders = await Order.find({ _id: { $in: validIds }, buyerId: req.user!._id });
     if (orders.length === 0) { sendError(res, 'No matching orders found for this buyer', 404); return; }
 
     const unpaidOrders = orders.filter((o) => o.paymentStatus !== PaymentStatus.Completed && o.orderStatus !== OrderStatus.Cancelled);
@@ -148,7 +151,8 @@ export async function verifyRazorpayPayment(req: Request, res: Response, next: N
 
     // Verify paid amount matches order total if Razorpay instance is configured
     const totalExpectedAmount = orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-    if (isRazorpayConfigured() && env.nodeEnv !== 'test' && !razorpayPaymentId.startsWith('pay_mock_')) {
+    const allowMockBypass = env.nodeEnv !== 'production' && safePaymentId.startsWith('pay_mock_');
+    if (isRazorpayConfigured() && env.nodeEnv !== 'test' && !allowMockBypass) {
       try {
         const razorpay = getRazorpayInstance();
         if (razorpay) {
@@ -166,22 +170,24 @@ export async function verifyRazorpayPayment(req: Request, res: Response, next: N
       }
     }
 
-    await Order.updateMany(
-      { _id: { $in: orders.map((o) => o._id) }, paymentStatus: { $ne: PaymentStatus.Completed } },
-      {
-        $set: { paymentStatus: PaymentStatus.Completed, razorpayPaymentId, razorpaySignature },
-        $push: { timeline: { event: 'PAYMENT_COMPLETED', description: 'Online payment verified via Razorpay', timestamp: new Date() } },
-      },
-    );
-
+    // Atomically flip each order so concurrent verify + webhook deliveries never double-notify or duplicate timeline entries
     for (const order of orders) {
+      const updated = await Order.findOneAndUpdate(
+        { _id: order._id, paymentStatus: { $ne: PaymentStatus.Completed } },
+        {
+          $set: { paymentStatus: PaymentStatus.Completed, razorpayPaymentId: safePaymentId, razorpaySignature: safeSignature },
+          $push: { timeline: { event: 'PAYMENT_COMPLETED', description: 'Online payment verified via Razorpay', timestamp: new Date() } },
+        },
+        { new: true },
+      );
+      if (!updated) continue;
       try {
         await Notification.create({
-          userId: order.farmerId, title: 'Payment Received', message: `Payment of ₹${order.totalAmount} received for order #${order.orderNumber} (${order.cropName}).`,
-          type: 'order', relatedId: String(order._id), priority: 'high', actionUrl: `/farmer/orders/${order._id}`,
-          data: { orderId: order._id, orderNumber: order.orderNumber, paymentMethod: 'razorpay' },
+          userId: updated.farmerId, title: 'Payment Received', message: `Payment of ₹${updated.totalAmount} received for order #${updated.orderNumber} (${updated.cropName}).`,
+          type: 'order', relatedId: String(updated._id), priority: 'high', actionUrl: `/farmer/orders/${updated._id}`,
+          data: { orderId: updated._id, orderNumber: updated.orderNumber, paymentMethod: 'razorpay' },
         });
-        notifyOrderUpdate(order, 'order:statusUpdated');
+        notifyOrderUpdate(updated, 'order:statusUpdated');
       } catch (notifErr) {
         logger.error({ err: notifErr }, 'Failed to create payment notification');
       }
@@ -294,45 +300,47 @@ export async function handleRazorpayWebhook(req: Request, res: Response, next: N
       }
 
       const pendingOrders = orders.filter((o) => o.paymentStatus !== PaymentStatus.Completed);
-      const pendingIds = pendingOrders.map((o) => o._id);
-
-      await Order.updateMany(
-        { _id: { $in: pendingIds } },
-        {
-          $set: {
-            paymentStatus: PaymentStatus.Completed,
-            ...(razorpayPaymentId ? { razorpayPaymentId } : {}),
-            razorpaySignature: signature,
-          },
-          $push: {
-            timeline: {
-              event: 'PAYMENT_COMPLETED',
-              description: `Payment confirmed via Razorpay webhook (${event})`,
-              timestamp: new Date(),
-            },
-          },
-        },
-      );
+      let updatedCount = 0;
 
       for (const order of pendingOrders) {
+        const updated = await Order.findOneAndUpdate(
+          { _id: order._id, paymentStatus: { $ne: PaymentStatus.Completed } },
+          {
+            $set: {
+              paymentStatus: PaymentStatus.Completed,
+              ...(razorpayPaymentId ? { razorpayPaymentId } : {}),
+              razorpaySignature: signature,
+            },
+            $push: {
+              timeline: {
+                event: 'PAYMENT_COMPLETED',
+                description: `Payment confirmed via Razorpay webhook (${event})`,
+                timestamp: new Date(),
+              },
+            },
+          },
+          { new: true },
+        );
+        if (!updated) continue;
+        updatedCount++;
         try {
           await Notification.create({
-            userId: order.farmerId,
+            userId: updated.farmerId,
             title: 'Payment Received',
-            message: `Payment of ₹${order.totalAmount} received for order #${order.orderNumber} (${order.cropName}).`,
+            message: `Payment of ₹${updated.totalAmount} received for order #${updated.orderNumber} (${updated.cropName}).`,
             type: 'order',
-            relatedId: String(order._id),
+            relatedId: String(updated._id),
             priority: 'high',
-            actionUrl: `/farmer/orders/${order._id}`,
-            data: { orderId: order._id, orderNumber: order.orderNumber, paymentMethod: 'razorpay' },
+            actionUrl: `/farmer/orders/${updated._id}`,
+            data: { orderId: updated._id, orderNumber: updated.orderNumber, paymentMethod: 'razorpay' },
           });
-          notifyOrderUpdate(order, 'order:statusUpdated');
+          notifyOrderUpdate(updated, 'order:statusUpdated');
         } catch (notifErr) {
           logger.error({ err: notifErr }, 'Failed to create payment notification in webhook');
         }
       }
 
-      res.status(200).json({ status: 'ok', message: 'Orders updated to completed', count: pendingIds.length });
+      res.status(200).json({ status: 'ok', message: 'Orders updated to completed', count: updatedCount });
       return;
     }
 

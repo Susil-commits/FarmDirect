@@ -33,7 +33,8 @@ export function computeDiscount(coupon: ICoupon | null, subtotal: number): Disco
 export const validateCoupon = asyncHandler(async (req: Request, res: Response) => {
   const { code, amount = '0' } = req.query as { code?: string; amount?: string };
   const userId = req.user!._id;
-  const subtotal = Number(amount) || 0;
+  const parsedAmount = Number(amount);
+  const subtotal = Number.isFinite(parsedAmount) && parsedAmount >= 0 ? parsedAmount : 0;
 
   if (!code) {
     return sendError(res, 'Coupon code is required', 400);
@@ -146,12 +147,14 @@ export const getAllCoupons = asyncHandler(async (req: Request, res: Response) =>
 export const createCoupon = asyncHandler(async (req: Request, res: Response) => {
   
   const {
-    code, type, value, minOrderAmount, maxDiscountAmount,
+    code, type, value, minOrderAmount, maxDiscount, maxDiscountAmount,
     description, usageLimit, perUserLimit, validFrom, validUntil, isActive,
   } = req.body as Record<string, unknown>;
 
+  const resolvedMaxDiscount = maxDiscount !== undefined ? maxDiscount : maxDiscountAmount;
+
   const coupon = await Coupon.create({
-    code, type, value, minOrderAmount, maxDiscountAmount,
+    code, type, value, minOrderAmount, maxDiscount: resolvedMaxDiscount ?? null,
     description, usageLimit, perUserLimit, validFrom, validUntil,
     isActive: isActive ?? true,
     createdBy: req.user!._id,
@@ -166,7 +169,7 @@ export const updateCoupon = asyncHandler(async (req: Request, res: Response) => 
   const safeId = new mongoose.Types.ObjectId(req.params.id);
 
   const {
-    code, type, value, minOrderAmount, maxDiscountAmount,
+    code, type, value, minOrderAmount, maxDiscount, maxDiscountAmount,
     description, usageLimit, perUserLimit, validFrom, validUntil, isActive,
   } = req.body as Record<string, unknown>;
 
@@ -175,7 +178,8 @@ export const updateCoupon = asyncHandler(async (req: Request, res: Response) => 
   if (type !== undefined) updateFields.type = type;
   if (typeof value === 'number') updateFields.value = value;
   if (typeof minOrderAmount === 'number') updateFields.minOrderAmount = minOrderAmount;
-  if (typeof maxDiscountAmount === 'number') updateFields.maxDiscountAmount = maxDiscountAmount;
+  if (typeof maxDiscount === 'number') updateFields.maxDiscount = maxDiscount;
+  else if (typeof maxDiscountAmount === 'number') updateFields.maxDiscount = maxDiscountAmount;
   if (typeof description === 'string') updateFields.description = description.trim();
   if (typeof usageLimit === 'number') updateFields.usageLimit = usageLimit;
   if (typeof perUserLimit === 'number') updateFields.perUserLimit = perUserLimit;
