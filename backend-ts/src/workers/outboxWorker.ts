@@ -13,6 +13,7 @@ if (outboxQueue) {
 }
 
 let pollingIntervalHandle: NodeJS.Timeout | null = null;
+let isSweeping = false;
 
 /**
  * Process a single outbox event by ID with atomic claim semantics.
@@ -78,7 +79,8 @@ export async function processOutboxEvent(eventId: string | Types.ObjectId): Prom
  * Also recovers events stuck in PROCESSING for more than 2 minutes.
  */
 export async function sweepPendingOutboxEvents(): Promise<void> {
-  if (mongoose.connection.readyState !== 1) return;
+  if (isSweeping || mongoose.connection.readyState !== 1) return;
+  isSweeping = true;
   try {
     // Recover stale PROCESSING events
     const staleProcessingCutoff = new Date(Date.now() - 2 * 60 * 1000);
@@ -108,6 +110,8 @@ export async function sweepPendingOutboxEvents(): Promise<void> {
     }
   } catch (error: any) {
     console.error('[OutboxWorker] Error during outbox sweep:', error?.message || error);
+  } finally {
+    isSweeping = false;
   }
 }
 
@@ -163,10 +167,12 @@ export function startOutboxPollingWorker(intervalMs = 30 * 1000): void {
     startupTimeoutHandle = null;
     sweepPendingOutboxEvents().catch(() => {});
   }, 5000);
+  startupTimeoutHandle.unref();
 
   pollingIntervalHandle = setInterval(() => {
     sweepPendingOutboxEvents().catch(() => {});
   }, intervalMs);
+  pollingIntervalHandle.unref();
 
   logger.info(`[OutboxWorker] Outbox fallback polling worker scheduled (every ${intervalMs / 1000}s)`);
 }

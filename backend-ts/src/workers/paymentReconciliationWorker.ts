@@ -14,6 +14,8 @@ import {
 } from '../types/enums.js';
 
 let intervalHandle: NodeJS.Timeout | null = null;
+let startupTimeoutHandle: NodeJS.Timeout | null = null;
+let isReconciling = false;
 
 async function expireOrderAndRestoreStock(orderId: any): Promise<void> {
   const session = await mongoose.startSession();
@@ -78,10 +80,12 @@ async function expireOrderAndRestoreStock(orderId: any): Promise<void> {
 }
 
 export async function reconcilePendingRazorpayPayments(): Promise<void> {
+  if (isReconciling) return;
   if (!isRazorpayConfigured()) return;
   const razorpay = getRazorpayInstance();
   if (!razorpay) return;
 
+  isReconciling = true;
   try {
     const cutoffRecent = new Date(Date.now() - 15 * 60 * 1000); // at least 15 min old for orders with razorpayOrderId
     const cutoffNoRazorpay = new Date(Date.now() - 30 * 60 * 1000); // at least 30 min old for orders without razorpayOrderId
@@ -173,24 +177,33 @@ export async function reconcilePendingRazorpayPayments(): Promise<void> {
     }
   } catch (error: any) {
     logger.error({ err: error?.message || error }, '[ReconciliationWorker] Error during payment reconciliation run');
+  } finally {
+    isReconciling = false;
   }
 }
 
 export function startPaymentReconciliationWorker(intervalMs = 15 * 60 * 1000): void {
   if (intervalHandle) return;
   // Run initial reconciliation shortly after startup (after 30s)
-  setTimeout(() => {
+  startupTimeoutHandle = setTimeout(() => {
+    startupTimeoutHandle = null;
     reconcilePendingRazorpayPayments().catch(() => {});
   }, 30000);
+  startupTimeoutHandle.unref();
 
   intervalHandle = setInterval(() => {
     reconcilePendingRazorpayPayments().catch(() => {});
   }, intervalMs);
+  intervalHandle.unref();
 
   logger.info('[ReconciliationWorker] Razorpay payment reconciliation worker scheduled (every 15m)');
 }
 
 export function stopPaymentReconciliationWorker(): void {
+  if (startupTimeoutHandle) {
+    clearTimeout(startupTimeoutHandle);
+    startupTimeoutHandle = null;
+  }
   if (intervalHandle) {
     clearInterval(intervalHandle);
     intervalHandle = null;
