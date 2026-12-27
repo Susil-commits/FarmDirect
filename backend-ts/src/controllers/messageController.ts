@@ -196,11 +196,13 @@ export const getUnreadCount = asyncHandler(async (req: Request, res: Response) =
 export const searchMessages = asyncHandler(async (req: Request, res: Response) => {
   const { q, receiverId } = req.query as { q?: string; receiverId?: string };
   const userId = req.user!._id;
-  if (!q || q.trim().length === 0) return sendError(res, 'Search query is required', 400);
-  
-  if (!receiverId) return sendError(res, 'receiverId is required', 400);
+  if (!q || typeof q !== 'string' || q.trim().length === 0) return sendError(res, 'Search query is required', 400);
+  if (!receiverId || typeof receiverId !== 'string' || !mongoose.isValidObjectId(receiverId)) {
+    return sendError(res, 'Valid receiverId is required', 400);
+  }
+  const safeQuery = escapeRegex(q.trim().slice(0, 100));
   const conversationId = (Message as unknown as MessageModel).generateConversationId(userId.toString(), receiverId);
-  const results = await Message.find({ conversationId, content: { $regex: escapeRegex(q), $options: 'i' }, isDeleted: false })
+  const results = await Message.find({ conversationId, content: { $regex: safeQuery, $options: 'i' }, isDeleted: false })
     .lean().sort({ createdAt: -1 }).limit(50);
   res.status(200).json({ success: true, data: results });
 });
@@ -208,18 +210,18 @@ export const searchMessages = asyncHandler(async (req: Request, res: Response) =
 export const toggleBlockUser = asyncHandler(async (req: Request, res: Response) => {
   const { userId } = req.params;
   const currentUserId = req.user!._id;
+  if (!userId || !mongoose.isValidObjectId(userId)) return sendError(res, 'Valid userId is required', 400);
   if (userId === currentUserId.toString()) return sendError(res, 'Cannot block yourself', 400);
 
-  const currentUser = await User.findById(currentUserId);
+  const targetObjId = new mongoose.Types.ObjectId(userId);
+  const currentUser = await User.findById(currentUserId).select('blockedUsers').lean();
   if (!currentUser) return sendError(res, 'User not found', 404);
-  if (!currentUser.blockedUsers) currentUser.blockedUsers = [];
 
-  const isBlocked = currentUser.blockedUsers.some((id) => id.toString() === userId);
+  const isBlocked = (currentUser.blockedUsers || []).some((id) => id.toString() === userId);
   if (isBlocked) {
-    currentUser.blockedUsers = currentUser.blockedUsers.filter((id) => id.toString() !== userId);
+    await User.findByIdAndUpdate(currentUserId, { $pull: { blockedUsers: targetObjId } });
   } else {
-    currentUser.blockedUsers.push(userId as never);
+    await User.findByIdAndUpdate(currentUserId, { $addToSet: { blockedUsers: targetObjId } });
   }
-  await currentUser.save();
   res.status(200).json({ success: true, message: isBlocked ? 'User unblocked' : 'User blocked', blocked: !isBlocked });
 });
