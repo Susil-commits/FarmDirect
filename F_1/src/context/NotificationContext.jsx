@@ -1,9 +1,12 @@
-
 import React, { createContext, useState, useCallback, useEffect } from 'react';
 import { notificationService } from '../services/appService.js';
 import { useSocket } from './SocketContext';
 
 export const NotificationContext = createContext();
+
+const MAX_LOCAL_NOTIFICATIONS = 100;
+
+const getNotificationKey = (notif) => notif?._id ?? notif?.id ?? null;
 
 export const NotificationProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
@@ -11,16 +14,38 @@ export const NotificationProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const { subscribe, connected } = useSocket();
 
+  const appendIncomingNotification = useCallback((notification) => {
+    if (!notification || typeof notification !== 'object') return;
+    const incomingId = getNotificationKey(notification);
+    const normalized = incomingId
+      ? { ...notification, _id: notification._id ?? incomingId, id: notification.id ?? incomingId }
+      : notification;
+
+    let insertedNew = false;
+    setNotifications((prev) => {
+      if (incomingId && prev.some((n) => getNotificationKey(n) === incomingId)) {
+        return prev;
+      }
+      insertedNew = true;
+      return [normalized, ...prev].slice(0, MAX_LOCAL_NOTIFICATIONS);
+    });
+
+    if (insertedNew && !normalized.isRead) {
+      setUnreadCount((prev) => prev + 1);
+    }
+  }, []);
+
   useEffect(() => {
     if (!connected) return;
 
-    const unsub = subscribe('notification:new', (notification) => {
-      setNotifications((prev) => [notification, ...prev]);
-      setUnreadCount((prev) => prev + 1);
-    });
+    const unsubNew = subscribe('notification:new', appendIncomingNotification);
+    const unsubAnnouncement = subscribe('notification:announcement', appendIncomingNotification);
 
-    return () => unsub();
-  }, [connected, subscribe]);
+    return () => {
+      unsubNew?.();
+      unsubAnnouncement?.();
+    };
+  }, [connected, subscribe, appendIncomingNotification]);
 
   const fetchNotifications = useCallback(async (page = 1) => {
     setLoading(true);
@@ -33,7 +58,10 @@ export const NotificationProvider = ({ children }) => {
           : Array.isArray(response)
             ? response
             : [];
-      setNotifications(list);
+      setNotifications(list.slice(0, MAX_LOCAL_NOTIFICATIONS));
+      if (typeof response?.unreadCount === 'number') {
+        setUnreadCount(response.unreadCount);
+      }
       return response;
     } catch (err) {
       console.error('Failed to fetch notifications:', err);
@@ -59,12 +87,19 @@ export const NotificationProvider = ({ children }) => {
   const markAsRead = useCallback(async (notificationId) => {
     try {
       await notificationService.markAsRead(notificationId);
-      setNotifications(prev =>
-        prev.map(notif =>
-          notif._id === notificationId ? { ...notif, isRead: true } : notif
-        )
+      let wasUnread = false;
+      setNotifications((prev) =>
+        prev.map((notif) => {
+          if (getNotificationKey(notif) === notificationId) {
+            if (!notif.isRead) wasUnread = true;
+            return { ...notif, isRead: true };
+          }
+          return notif;
+        })
       );
-      setUnreadCount(prev => Math.max(0, prev - 1));
+      if (wasUnread) {
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
     } catch (err) {
       console.error('Failed to mark notification as read:', err);
     }
@@ -73,8 +108,8 @@ export const NotificationProvider = ({ children }) => {
   const markAllAsRead = useCallback(async () => {
     try {
       await notificationService.markAllAsRead();
-      setNotifications(prev =>
-        prev.map(notif => ({ ...notif, isRead: true }))
+      setNotifications((prev) =>
+        prev.map((notif) => ({ ...notif, isRead: true }))
       );
       setUnreadCount(0);
     } catch (err) {
@@ -85,10 +120,19 @@ export const NotificationProvider = ({ children }) => {
   const deleteNotification = useCallback(async (notificationId) => {
     try {
       await notificationService.deleteNotification(notificationId);
-      setNotifications(prev =>
-        prev.filter(notif => notif._id !== notificationId)
+      let wasUnread = false;
+      setNotifications((prev) =>
+        prev.filter((notif) => {
+          if (getNotificationKey(notif) === notificationId) {
+            if (!notif.isRead) wasUnread = true;
+            return false;
+          }
+          return true;
+        })
       );
-      setUnreadCount(prev => Math.max(0, prev - 1));
+      if (wasUnread) {
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
     } catch (err) {
       console.error('Failed to delete notification:', err);
     }
@@ -104,7 +148,7 @@ export const NotificationProvider = ({ children }) => {
         fetchUnreadCount,
         markAsRead,
         markAllAsRead,
-        deleteNotification
+        deleteNotification,
       }}
     >
       {children}
