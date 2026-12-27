@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Server, type Socket } from 'socket.io';
 import type { Server as HttpServer } from 'http';
 import { verifyToken } from '../utils/jwt.js';
@@ -16,6 +17,21 @@ type CorsConfig = { origin: string[] | ((origin: string | undefined, cb: (err: E
 
 let io: Server | null = null;
 const connectedUsers = new Map<string, ConnectedUser>();
+let presenceBroadcastTimer: NodeJS.Timeout | null = null;
+let presenceDirty = false;
+
+function schedulePresenceBroadcast(): void {
+  presenceDirty = true;
+  if (presenceBroadcastTimer) return;
+  presenceBroadcastTimer = setTimeout(() => {
+    presenceBroadcastTimer = null;
+    if (presenceDirty && io) {
+      presenceDirty = false;
+      io.emit('presence:count', { onlineCount: connectedUsers.size });
+    }
+  }, 3000);
+  presenceBroadcastTimer.unref();
+}
 
 export function initSocket(httpServer: HttpServer, corsOptions: CorsConfig): Server {
   io = new Server(httpServer, {
@@ -43,9 +59,12 @@ export function initSocket(httpServer: HttpServer, corsOptions: CorsConfig): Ser
       socket.data.userId = decoded.id;
 
       let role = decoded.role as UserRole | undefined;
-      const user = await User.findById(decoded.id).select('role status').lean();
+      const user = await User.findById(decoded.id).select('role status tokenVersion').lean();
       if (!user || user.status === 'banned' || user.status === 'suspended') {
         return next(new Error('Account inactive or suspended'));
+      }
+      if (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== (user.tokenVersion ?? 0)) {
+        return next(new Error('Session invalidated. Please log in again.'));
       }
       if (!role) {
         role = user.role as UserRole | undefined;
@@ -72,14 +91,14 @@ export function initSocket(httpServer: HttpServer, corsOptions: CorsConfig): Ser
     socket.join(`user:${userId}`);
     socket.join(`role:${role}`);
 
-    // Privacy-preserving presence: only notify admins and broadcast aggregate count
+    // Privacy-preserving presence: notify admins and throttle aggregate broadcast to avoid O(N^2) churn storms
     io!.to('role:admin').emit('user:online', { userId, role, onlineCount: connectedUsers.size });
-    io!.emit('presence:count', { onlineCount: connectedUsers.size });
+    schedulePresenceBroadcast();
 
     // Authorized room joins: ensure the caller is actually a party to the order
     socket.on('join:order', async (orderId: string) => {
       try {
-        if (!orderId || typeof orderId !== 'string') return;
+        if (!orderId || typeof orderId !== 'string' || !mongoose.isValidObjectId(orderId)) return;
         if (socket.data.userRole === UserRole.Admin) {
           socket.join(`order:${orderId}`);
           return;
@@ -129,11 +148,13 @@ export function initSocket(httpServer: HttpServer, corsOptions: CorsConfig): Ser
       }
     });
 
-    socket.on('typing:start', (data: { conversationId: string; receiverId: string }) => {
-      socket.to(`user:${data.receiverId}`).emit('typing:start', { conversationId: data.conversationId, userId });
+    socket.on('typing:start', (data: { conversationId?: string; receiverId?: string } | undefined) => {
+      if (!data || typeof data.receiverId !== 'string' || !mongoose.isValidObjectId(data.receiverId)) return;
+      socket.to(`user:${data.receiverId}`).emit('typing:start', { conversationId: String(data.conversationId || ''), userId });
     });
-    socket.on('typing:stop', (data: { conversationId: string; receiverId: string }) => {
-      socket.to(`user:${data.receiverId}`).emit('typing:stop', { conversationId: data.conversationId, userId });
+    socket.on('typing:stop', (data: { conversationId?: string; receiverId?: string } | undefined) => {
+      if (!data || typeof data.receiverId !== 'string' || !mongoose.isValidObjectId(data.receiverId)) return;
+      socket.to(`user:${data.receiverId}`).emit('typing:stop', { conversationId: String(data.conversationId || ''), userId });
     });
 
     socket.on('disconnect', (_reason: string) => {
@@ -143,7 +164,7 @@ export function initSocket(httpServer: HttpServer, corsOptions: CorsConfig): Ser
         if (entry.socketIds.size === 0) {
           connectedUsers.delete(userId);
           io!.to('role:admin').emit('user:offline', { userId, role, onlineCount: connectedUsers.size });
-          io!.emit('presence:count', { onlineCount: connectedUsers.size });
+          schedulePresenceBroadcast();
         }
       }
     });

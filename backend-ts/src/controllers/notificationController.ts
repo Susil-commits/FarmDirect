@@ -2,7 +2,7 @@ import Notification from '../models/Notification.js';
 import User from '../models/User.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { sendError } from '../utils/apiResponse.js';
-import { notifyNewNotification, notifyBulkNotification } from '../socket/eventHandlers.js';
+import { notifyBulkNotification } from '../socket/eventHandlers.js';
 import type { Request, Response } from 'express';
 import type { Types } from 'mongoose';
 import { parsePagination } from '../utils/pagination.js';
@@ -67,33 +67,57 @@ export const createNotification = asyncHandler(async (req: Request, res: Respons
     if (recipientType === 'farmers') userFilter.role = UserRole.Farmer;
     else if (recipientType === 'buyers') userFilter.role = UserRole.Buyer;
 
-    const users = await User.find(userFilter).select('_id');
-    const userIds = users.map((u) => u._id);
+    const notifType = (Object.values(NotificationType).includes(type as NotificationType)
+      ? type
+      : NotificationType.General) as NotificationType;
+    const BATCH_SIZE = 500;
+    let batchDocs: Array<Record<string, unknown>> = [];
+    let batchIds: string[] = [];
+    let totalSent = 0;
 
-    if (userIds.length === 0) {
+    const cursor = User.find(userFilter).select('_id').lean().cursor();
+    for await (const u of cursor) {
+      batchDocs.push({
+        userId: u._id,
+        title: String(title),
+        message: String(message),
+        type: notifType,
+        relatedId: relatedId ? String(relatedId) : null,
+        actionUrl: actionUrl ? String(actionUrl) : null,
+        isRead: false,
+      });
+      batchIds.push(String(u._id));
+
+      if (batchDocs.length >= BATCH_SIZE) {
+        const inserted = await Notification.insertMany(batchDocs, { ordered: false });
+        notifyBulkNotification(batchIds, {
+          title: String(title),
+          message: String(message),
+          type: notifType,
+          _id: inserted[0]?._id as Types.ObjectId | undefined,
+        });
+        totalSent += inserted.length;
+        batchDocs = [];
+        batchIds = [];
+      }
+    }
+
+    if (batchDocs.length > 0) {
+      const inserted = await Notification.insertMany(batchDocs, { ordered: false });
+      notifyBulkNotification(batchIds, {
+        title: String(title),
+        message: String(message),
+        type: notifType,
+        _id: inserted[0]?._id as Types.ObjectId | undefined,
+      });
+      totalSent += inserted.length;
+    }
+
+    if (totalSent === 0) {
       return res.status(200).json({ success: true, message: 'No recipients matched the criteria', count: 0 });
     }
 
-    const notifications = userIds.map((uid) => ({
-      userId: uid,
-      title: String(title),
-      message: String(message),
-      type: (type as NotificationType) || NotificationType.General,
-      relatedId: relatedId ? String(relatedId) : null,
-      actionUrl: actionUrl ? String(actionUrl) : null,
-      isRead: false,
-      createdAt: new Date(),
-    }));
-
-    const result = await Notification.insertMany(notifications);
-    notifyBulkNotification(userIds.map((id) => String(id)), {
-      title: String(title),
-      message: String(message),
-      type: (type as NotificationType) || NotificationType.General,
-      _id: result[0]?._id as Types.ObjectId | undefined,
-    });
-
-    return res.status(201).json({ success: true, message: `Notification broadcast to ${result.length} users`, count: result.length });
+    return res.status(201).json({ success: true, message: `Notification broadcast to ${totalSent} users`, count: totalSent });
   }
 
   const targetUserId = userId || recipientId;
@@ -110,7 +134,7 @@ export const createNotification = asyncHandler(async (req: Request, res: Respons
     actionUrl,
     isRead: false,
   });
-  notifyNewNotification(String(targetUserId), notification);
+  // NotificationSchema post('save') hook already dispatches notifyNewNotification once
   res.status(201).json({ success: true, message: 'Notification created successfully', data: notification });
 });
 

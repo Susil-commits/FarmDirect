@@ -36,15 +36,8 @@ notificationSchema.post('save', function (doc) {
   }
 });
 
-notificationSchema.post('insertMany', function (docs) {
-  try {
-    if (Array.isArray(docs)) {
-      docs.forEach((doc) => notifyNewNotification(String((doc as any).userId), doc as any));
-    }
-  } catch {
-    // Non-blocking socket notification
-  }
-});
+// Note: Bulk socket delivery is handled explicitly by callers via batched notifyBulkNotification / emitToAll
+// to avoid O(N) per-document fan-out storms during large insertMany broadcasts.
 
 const Notification: Model<INotification> = mongoose.model<INotification>(
   'Notification',

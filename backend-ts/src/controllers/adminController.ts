@@ -12,7 +12,8 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
 import { invalidationStrategies } from '../utils/cache.js';
 import { notifyKYCUpdate } from '../socket/eventHandlers.js';
-import { UserRole, UserStatus, KycStatus, OrderStatus, CancelledBy, PaymentStatus, CropStatus, CropAvailability, ListingApprovalStatus } from '../types/enums.js';
+import { emitToAll } from '../socket/socketManager.js';
+import { UserRole, UserStatus, KycStatus, OrderStatus, CancelledBy, PaymentStatus, CropStatus, CropAvailability, ListingApprovalStatus, NotificationType, NotificationPriority } from '../types/enums.js';
 import type { Request, Response } from 'express';
 import mongoose, { type Types, type PipelineStage } from 'mongoose';
 import { AdminService } from '../services/adminService.js';
@@ -478,18 +479,45 @@ export const sendAnnouncement = asyncHandler(async (req: Request, res: Response)
   if (!title || typeof title !== 'string' || !message || typeof message !== 'string') {
     return sendError(res, 'Valid title and message are required', 400);
   }
-  const users = await User.find({ status: UserStatus.Active }, '_id').lean();
-  const notifs = users.map((u) => ({
-    userId: u._id,
-    title: title.trim(),
-    message: message.trim(),
-    type: 'announcement',
-    priority: 'high',
-    recipientType: 'all',
-  }));
-  if (notifs.length > 0) {
-    await Notification.insertMany(notifs);
+  const cleanTitle = title.trim().slice(0, 200);
+  const cleanMessage = message.trim().slice(0, 2000);
+
+  // Stream active users in bounded chunks to avoid loading the entire user collection into memory
+  const BATCH_SIZE = 500;
+  let batch: Array<Record<string, unknown>> = [];
+  let recipientCount = 0;
+
+  const cursor = User.find({ status: UserStatus.Active }, '_id').lean().cursor();
+  for await (const u of cursor) {
+    batch.push({
+      userId: u._id,
+      title: cleanTitle,
+      message: cleanMessage,
+      type: NotificationType.General,
+      priority: NotificationPriority.High,
+      isRead: false,
+    });
+    if (batch.length >= BATCH_SIZE) {
+      await Notification.insertMany(batch, { ordered: false });
+      recipientCount += batch.length;
+      batch = [];
+    }
   }
+  if (batch.length > 0) {
+    await Notification.insertMany(batch, { ordered: false });
+    recipientCount += batch.length;
+  }
+
+  // Single broadcast event instead of O(N) individual socket emissions
+  emitToAll('notification:announcement', {
+    title: cleanTitle,
+    message: cleanMessage,
+    type: NotificationType.General,
+    priority: NotificationPriority.High,
+    isRead: false,
+    createdAt: new Date(),
+  });
+
   const adminUser = req.user as AdminUser | undefined;
   if (adminUser) {
     await logAdminAction(
@@ -497,11 +525,11 @@ export const sendAnnouncement = asyncHandler(async (req: Request, res: Response)
       'send_announcement',
       'platform',
       adminUser._id,
-      { title: title.trim(), recipientCount: notifs.length },
-      message.trim(),
+      { title: cleanTitle, recipientCount },
+      cleanMessage,
     );
   }
-  res.status(200).json({ success: true, message: `Announcement sent to ${notifs.length} users` });
+  res.status(200).json({ success: true, message: `Announcement sent to ${recipientCount} users`, count: recipientCount });
 });
 
 export const getSystemLogs = asyncHandler(async (req: Request, res: Response) => {
@@ -523,15 +551,14 @@ export const getSystemLogs = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const getUsersWithCrops = asyncHandler(async (req: Request, res: Response) => {
-  const { page = '1', limit = '20' } = req.query as Record<string, string>;
+  const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 20, maxLimit: 100 });
   const query = buildQuery(req);
-  const skip = (Number(page) - 1) * Number(limit);
 
   const pipeline: PipelineStage[] = [
     { $match: { ...query } } as PipelineStage,
     { $sort: { createdAt: -1 } } as PipelineStage,
     { $skip: skip } as PipelineStage,
-    { $limit: Number(limit) } as PipelineStage,
+    { $limit: limit } as PipelineStage,
     { $project: { password: 0 } } as PipelineStage,
     {
       $lookup: {

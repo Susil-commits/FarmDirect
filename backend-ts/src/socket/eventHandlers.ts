@@ -75,6 +75,7 @@ interface NotificationLike {
 
 export function notifyNewNotification(userId: string, notification: NotificationLike): void {
   emitToUser(userId, 'notification:new', {
+    _id: notification._id,
     id: notification._id,
     title: notification.title,
     message: notification.message,
@@ -92,6 +93,7 @@ export function notifyBulkNotification(
   notification: Pick<NotificationLike, 'title' | 'message' | 'type' | 'priority' | 'actionUrl'> & { _id?: Types.ObjectId | string },
 ): void {
   const data = {
+    _id: notification._id,
     id: notification._id,
     title: notification.title,
     message: notification.message,
