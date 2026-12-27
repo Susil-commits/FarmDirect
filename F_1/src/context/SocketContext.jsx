@@ -33,6 +33,8 @@ export const SocketProvider = ({ children }) => {
       }
       
       setConnected(false);
+      setOnlineUsers(new Set());
+      setTypingUsers({});
       return;
     }
 
@@ -63,28 +65,40 @@ export const SocketProvider = ({ children }) => {
 
       socket.on('disconnect', () => {
         setConnected(false);
+        setTypingUsers({});
       });
 
-      socket.on('user:online', ({ userId }) => {
-        setOnlineUsers((prev) => new Set([...prev, userId]));
-      });
-
-      socket.on('user:offline', ({ userId }) => {
+      socket.on('user:online', (payload) => {
+        if (!payload?.userId) return;
         setOnlineUsers((prev) => {
+          if (prev.has(payload.userId)) return prev;
           const next = new Set(prev);
-          next.delete(userId);
+          next.add(payload.userId);
           return next;
         });
       });
 
-      socket.on('typing:start', ({ conversationId, userId }) => {
-        setTypingUsers((prev) => ({ ...prev, [conversationId]: userId }));
+      socket.on('user:offline', (payload) => {
+        if (!payload?.userId) return;
+        setOnlineUsers((prev) => {
+          if (!prev.has(payload.userId)) return prev;
+          const next = new Set(prev);
+          next.delete(payload.userId);
+          return next;
+        });
       });
 
-      socket.on('typing:stop', ({ conversationId }) => {
+      socket.on('typing:start', (payload) => {
+        if (!payload?.conversationId || !payload?.userId) return;
+        setTypingUsers((prev) => ({ ...prev, [payload.conversationId]: payload.userId }));
+      });
+
+      socket.on('typing:stop', (payload) => {
+        if (!payload?.conversationId) return;
         setTypingUsers((prev) => {
+          if (!(payload.conversationId in prev)) return prev;
           const next = { ...prev };
-          delete next[conversationId];
+          delete next[payload.conversationId];
           return next;
         });
       });

@@ -9,11 +9,14 @@ export function CartProvider({ children }) {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('farm-cart') : null;
       if (saved) {
         const parsed = JSON.parse(saved);
-        return parsed.map(item => ({
-          ...item,
-          _id: item._id || item.id,
-          id: item._id || item.id,
-        }));
+        if (Array.isArray(parsed)) {
+          return parsed.map(item => ({
+            ...item,
+            _id: item._id || item.id,
+            id: item._id || item.id,
+            stockQuantity: item.stockQuantity ?? 1000,
+          }));
+        }
       }
     } catch (e) {
       console.error('Failed to load cart:', e);
@@ -72,12 +75,13 @@ export function CartProvider({ children }) {
       const productId = product._id || product.id;
       const existing = prev.find(item => (item._id || item.id) === productId);
       
-      const maxQty = product.quantity ?? 1000;
+      const stockQty = product.stockQuantity ?? product.quantity ?? 1000;
       if (existing) {
+        const maxQty = existing.stockQuantity ?? stockQty;
         const newQty = Math.min(existing.quantity + quantity, maxQty);
         return prev.map(item =>
           (item._id || item.id) === productId
-            ? { ...item, quantity: newQty }
+            ? { ...item, quantity: newQty, stockQuantity: maxQty }
             : item
         );
       }
@@ -85,7 +89,8 @@ export function CartProvider({ children }) {
         ...product,
         _id: productId,
         id: productId,
-        quantity: Math.min(quantity, maxQty),
+        stockQuantity: stockQty,
+        quantity: Math.min(quantity, stockQty),
       }];
     });
   }, []);
@@ -102,7 +107,7 @@ export function CartProvider({ children }) {
         prev.map(item => {
           if ((item._id || item.id) !== productId) return item;
           
-          const maxQty = item.quantity != null ? (item.stockQuantity ?? 1000) : 1000;
+          const maxQty = item.stockQuantity ?? 1000;
           return { ...item, quantity: Math.min(quantity, maxQty) };
         })
       );
