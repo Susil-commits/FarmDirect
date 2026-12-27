@@ -132,6 +132,8 @@ cropListingSchema.index({ farmerId: 1, createdAt: -1 });
 cropListingSchema.index({ farmerId: 1, status: 1 });
 cropListingSchema.index({ quantity: 1 });
 cropListingSchema.index({ 'interestedBuyers.buyerId': 1 });
+cropListingSchema.index({ listingApprovalStatus: 1, status: 1, availability: 1, createdAt: -1 });
+cropListingSchema.index({ listingApprovalStatus: 1, category: 1, price: 1 });
 
 cropListingSchema.plugin(updateIfCurrentPlugin);
 

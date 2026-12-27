@@ -39,8 +39,8 @@ messageSchema.pre('find', function (next) {
   const query = this as unknown as { _recursed?: boolean; populate: (opts: unknown[]) => void };
   if (query._recursed) return next();
   query.populate([
-    { path: 'senderId', select: 'firstName lastName email profilePhoto role' },
-    { path: 'receiverId', select: 'firstName lastName email profilePhoto role' },
+    { path: 'senderId', select: 'firstName lastName profilePicture role' },
+    { path: 'receiverId', select: 'firstName lastName profilePicture role' },
   ]);
   next();
 });

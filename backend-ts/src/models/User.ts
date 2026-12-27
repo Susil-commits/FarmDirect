@@ -92,6 +92,8 @@ const userSchema = new Schema<IUser>(
 
 userSchema.index({ role: 1 });
 userSchema.index({ kycStatus: 1 });
+userSchema.index({ role: 1, kycStatus: 1, status: 1, createdAt: -1 });
+userSchema.index({ status: 1, role: 1 });
 
 export type UserModel = Model<IUser>;
 

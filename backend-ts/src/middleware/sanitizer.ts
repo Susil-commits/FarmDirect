@@ -1,16 +1,25 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 
-function trimObject(obj: unknown): unknown {
+const MAX_SANITIZE_DEPTH = 15;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function trimObject(obj: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
   if (typeof obj === 'string') return obj.trim();
-  if (Array.isArray(obj)) return obj.map(trimObject);
-  if (obj !== null && typeof obj === 'object') {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
-      result[key] = trimObject(value);
-    }
-    return result;
+  if (depth >= MAX_SANITIZE_DEPTH) return obj;
+  if (obj === null || typeof obj !== 'object') return obj;
+  if (seen.has(obj)) return obj;
+  seen.add(obj);
+
+  if (Array.isArray(obj)) {
+    return obj.map((item) => trimObject(item, depth + 1, seen));
   }
-  return obj;
+
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    if (FORBIDDEN_KEYS.has(key)) continue;
+    result[key] = trimObject(value, depth + 1, seen);
+  }
+  return result;
 }
 
 export const trimStrings: RequestHandler = (req: Request, _res: Response, next: NextFunction) => {
