@@ -198,14 +198,22 @@ api.interceptors.response.use(
       return Promise.reject(payload);
     }
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const reqUrl = String(originalRequest?.url || '');
+    const isAuthCredentialRoute =
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/register') ||
+      reqUrl.includes('/auth/refresh-token') ||
+      reqUrl.includes('/auth/refresh') ||
+      reqUrl.includes('/auth/forgot-password') ||
+      reqUrl.includes('/auth/reset-password');
+
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthCredentialRoute) {
       originalRequest._retry = true;
       try {
         const token = await refreshAuthToken(true);
         originalRequest.headers.Authorization = `Bearer ${token}`;
         return api(originalRequest);
       } catch (refreshError) {
-        
         clearAccessToken();
         safeStorage.removeItem('userData');
         safeStorage.removeItem('verificationStatus');
@@ -214,7 +222,7 @@ api.interceptors.response.use(
     }
 
 
-    if (!error.response && !originalRequest._retried) {
+    if (!error.response && originalRequest && !originalRequest._retried) {
       const method = (originalRequest.method || '').toLowerCase();
       if (RETRY_METHODS.has(method)) {
         originalRequest._retried = true;
