@@ -819,21 +819,47 @@ export async function getOrderStats(req: Request, res: Response, next: NextFunct
     if (req.user!.role === 'farmer') query.farmerId = req.user!._id;
     else if (req.user!.role === 'buyer') query.buyerId = req.user!._id;
 
-    const [totalOrders, completedOrders, pendingOrders, cancelledOrders] = await Promise.all([
-      Order.countDocuments(query),
-      Order.countDocuments({ ...query, orderStatus: OrderStatus.Completed }),
-      Order.countDocuments({ ...query, orderStatus: { $in: [OrderStatus.Confirmed, OrderStatus.Preparing, OrderStatus.ReadyForPickup, OrderStatus.PickedUp] } }),
-      Order.countDocuments({ ...query, orderStatus: OrderStatus.Cancelled }),
+    // Single aggregation pass instead of 5 separate DB round-trips
+    const [agg] = await Order.aggregate([
+      { $match: query },
+      {
+        $group: {
+          _id: null,
+          totalOrders: { $sum: 1 },
+          completedOrders: { $sum: { $cond: [{ $eq: ['$orderStatus', OrderStatus.Completed] }, 1, 0] } },
+          pendingOrders: {
+            $sum: {
+              $cond: [
+                { $in: ['$orderStatus', [OrderStatus.Confirmed, OrderStatus.Preparing, OrderStatus.ReadyForPickup, OrderStatus.PickedUp]] },
+                1,
+                0,
+              ],
+            },
+          },
+          cancelledOrders: { $sum: { $cond: [{ $eq: ['$orderStatus', OrderStatus.Cancelled] }, 1, 0] } },
+          totalRevenue: {
+            $sum: { $cond: [{ $eq: ['$orderStatus', OrderStatus.Completed] }, { $ifNull: ['$totalAmount', 0] }, 0] },
+          },
+        },
+      },
     ]);
 
-    const revenueData = await Order.aggregate([
-      { $match: { ...query, orderStatus: OrderStatus.Completed } },
-      { $group: { _id: null, total: { $sum: '$totalAmount' } } },
-    ]);
-    const totalRevenue = revenueData.length > 0 ? revenueData[0].total : 0;
+    const stats = agg ?? {
+      totalOrders: 0,
+      completedOrders: 0,
+      pendingOrders: 0,
+      cancelledOrders: 0,
+      totalRevenue: 0,
+    };
 
     res.status(200).json({
-      stats: { totalOrders, completedOrders, pendingOrders, cancelledOrders, totalRevenue },
+      stats: {
+        totalOrders: stats.totalOrders,
+        completedOrders: stats.completedOrders,
+        pendingOrders: stats.pendingOrders,
+        cancelledOrders: stats.cancelledOrders,
+        totalRevenue: stats.totalRevenue,
+      },
     });
   } catch (error) {
     next(error);

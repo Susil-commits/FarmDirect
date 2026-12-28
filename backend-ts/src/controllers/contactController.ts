@@ -1,6 +1,5 @@
 import ContactQuery from '../models/ContactQuery.js';
 import Notification from '../models/Notification.js';
-import User from '../models/User.js';
 import sendEmail, {
   generateContactConfirmation, generateAdminNotification, generateAdminResponse,
 } from '../utils/emailService.js';
@@ -9,7 +8,7 @@ import { sendError } from '../utils/apiResponse.js';
 import { ContactQueryStatus, InquiryType, ContactQueryPriority } from '../types/enums.js';
 import { env } from '../config/env.js';
 import type { Request, Response } from 'express';
-import mongoose, { type Types } from 'mongoose';
+import mongoose, { type PipelineStage, type Types } from 'mongoose';
 import { parsePagination } from '../utils/pagination.js';
 import logger from '../utils/logger.js';
 
@@ -86,34 +85,72 @@ export const getAllContactQueries = asyncHandler(async (req: Request, res: Respo
   const safeInquiryType = Object.values(InquiryType).find((t) => t === inquiryType);
   if (safeInquiryType) filter.inquiryType = safeInquiryType;
 
-  if (kycStatus === 'not_verified') {
-    const kycFilter = mongoose.sanitizeFilter({ kycStatus: { $ne: 'verified' } });
-    const users = await User.find(kycFilter).select('_id');
-    const kycUserIds = users.map((u) => u._id);
-    filter.$or = [{ userId: { $in: kycUserIds } }, { userId: null }];
-  } else if (kycStatus === 'verified') {
-    const kycFilter = mongoose.sanitizeFilter({ kycStatus: 'verified' });
-    const users = await User.find(kycFilter).select('_id');
-    const kycUserIds = users.map((u) => u._id);
-    filter.userId = { $in: kycUserIds };
-  } else if (kycStatus === 'pending') {
-    const kycFilter = mongoose.sanitizeFilter({ kycStatus: 'pending' });
-    const users = await User.find(kycFilter).select('_id');
-    const kycUserIds = users.map((u) => u._id);
-    filter.userId = { $in: kycUserIds };
-  }
-
   const sortField = typeof sortBy === 'string' && ['createdAt', 'updatedAt', 'priority', 'status'].includes(sortBy) ? sortBy : 'createdAt';
   const sortDirection = order === '1' ? 1 : -1;
   const sortOption: Record<string, 1 | -1> = { [sortField]: sortDirection };
 
   const safeFilter = mongoose.sanitizeFilter(filter);
 
-  const [queries, total] = await Promise.all([
-    ContactQuery.find(safeFilter).sort(sortOption).skip(skip).limit(limit)
-      .populate('adminResponse.respondedBy', 'name email').populate('userId', 'name email kycStatus role'),
-    ContactQuery.countDocuments(safeFilter),
-  ]);
+  let queries: unknown[];
+  let total: number;
+
+  if (kycStatus === 'not_verified' || kycStatus === 'verified' || kycStatus === 'pending') {
+    // Use $lookup instead of loading all user _ids into a huge $in array (prevents BSON 16MB limit & OOM)
+    const kycMatch = kycStatus === 'not_verified'
+      ? { $or: [{ userDoc: null }, { 'userDoc.kycStatus': { $ne: 'verified' } }] }
+      : { 'userDoc.kycStatus': kycStatus };
+
+    const pipeline: PipelineStage[] = [
+      { $match: safeFilter },
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          pipeline: [{ $project: { name: 1, email: 1, kycStatus: 1, role: 1 } }],
+          as: 'userDoc',
+        },
+      },
+      { $unwind: { path: '$userDoc', preserveNullAndEmptyArrays: true } },
+      { $match: kycMatch },
+      { $sort: sortOption },
+      {
+        $facet: {
+          data: [
+            { $skip: skip },
+            { $limit: limit },
+            {
+              $lookup: {
+                from: 'users',
+                localField: 'adminResponse.respondedBy',
+                foreignField: '_id',
+                pipeline: [{ $project: { name: 1, email: 1 } }],
+                as: 'respondedByDoc',
+              },
+            },
+            {
+              $addFields: {
+                userId: '$userDoc',
+                'adminResponse.respondedBy': { $arrayElemAt: ['$respondedByDoc', 0] },
+              },
+            },
+            { $project: { userDoc: 0, respondedByDoc: 0 } },
+          ],
+          meta: [{ $count: 'total' }],
+        },
+      },
+    ];
+
+    const [aggResult] = await ContactQuery.aggregate(pipeline);
+    queries = aggResult?.data ?? [];
+    total = aggResult?.meta?.[0]?.total ?? 0;
+  } else {
+    [queries, total] = await Promise.all([
+      ContactQuery.find(safeFilter).sort(sortOption).skip(skip).limit(limit)
+        .populate('adminResponse.respondedBy', 'name email').populate('userId', 'name email kycStatus role').lean(),
+      ContactQuery.countDocuments(safeFilter),
+    ]);
+  }
 
   res.status(200).json({
     success: true, data: queries,
@@ -126,7 +163,7 @@ export const getContactQuery = asyncHandler(async (req: Request, res: Response) 
     return sendError(res, 'Invalid query ID', 400);
   }
   const safeId = new mongoose.Types.ObjectId(req.params.id);
-  const query = await ContactQuery.findById(safeId).populate('adminResponse.respondedBy', 'name email');
+  const query = await ContactQuery.findOne({ _id: safeId, isDeleted: false }).populate('adminResponse.respondedBy', 'name email');
   if (!query) return sendError(res, 'Query not found', 404);
   if (query.status === ContactQueryStatus.New) {
     query.status = ContactQueryStatus.Read;
@@ -210,19 +247,30 @@ export const searchContactQueries = asyncHandler(async (req: Request, res: Respo
 });
 
 export const getContactQueryStats = asyncHandler(async (_req: Request, res: Response) => {
-  const [statusCounts, typeCounts, total, newQueries, resolved] = await Promise.all([
-    ContactQuery.aggregate([{ $match: { isDeleted: false } }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
-    ContactQuery.aggregate([{ $match: { isDeleted: false } }, { $group: { _id: '$inquiryType', count: { $sum: 1 } } }]),
-    ContactQuery.countDocuments({ isDeleted: false }),
-    ContactQuery.countDocuments({ status: ContactQueryStatus.New, isDeleted: false }),
-    ContactQuery.countDocuments({ status: ContactQueryStatus.Resolved, isDeleted: false }),
+  // Single $facet aggregation instead of 5 separate collection scans
+  const [agg] = await ContactQuery.aggregate([
+    { $match: { isDeleted: false } },
+    {
+      $facet: {
+        byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+        byType: [{ $group: { _id: '$inquiryType', count: { $sum: 1 } } }],
+        total: [{ $count: 'count' }],
+      },
+    },
   ]);
+
+  const statusCounts = Object.fromEntries((agg?.byStatus ?? []).map((s: any) => [s._id, s.count]));
+  const typeCounts = Object.fromEntries((agg?.byType ?? []).map((t: any) => [t._id, t.count]));
+  const total = agg?.total?.[0]?.count ?? 0;
+
   res.status(200).json({
     success: true,
     data: {
-      total, newQueries, resolved,
-      statusCounts: Object.fromEntries(statusCounts.map((s) => [s._id, s.count])),
-      typeCounts: Object.fromEntries(typeCounts.map((t) => [t._id, t.count])),
+      total,
+      newQueries: statusCounts[ContactQueryStatus.New] ?? 0,
+      resolved: statusCounts[ContactQueryStatus.Resolved] ?? 0,
+      statusCounts,
+      typeCounts,
     },
   });
 });

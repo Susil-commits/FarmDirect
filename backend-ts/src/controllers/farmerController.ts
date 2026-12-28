@@ -113,22 +113,41 @@ export async function getCropAnalytics(req: Request, res: Response, next: NextFu
     const now = new Date();
 
     const [orders, crops] = await Promise.all([
-      Order.find({ farmerId, createdAt: { $gte: startDate, $lte: now } }).populate('cropId', 'cropName category price').lean(),
-      CropListing.find({ farmerId }).select('cropName category price rating totalReviews views sold quantity status').lean(),
+      Order.find({ farmerId, createdAt: { $gte: startDate, $lte: now } })
+        .select('cropId orderStatus totalAmount')
+        .lean(),
+      CropListing.find({ farmerId })
+        .select('cropName category price rating totalReviews views sold quantity status')
+        .lean(),
     ]);
 
+    // Pre-aggregate orders by cropId in O(orders) instead of O(crops * orders)
+    const orderStatsByCrop = new Map<string, { received: number; completed: number; revenue: number }>();
+    for (const o of orders) {
+      const key = String(o.cropId);
+      let entry = orderStatsByCrop.get(key);
+      if (!entry) {
+        entry = { received: 0, completed: 0, revenue: 0 };
+        orderStatsByCrop.set(key, entry);
+      }
+      entry.received++;
+      if (o.orderStatus === OrderStatus.Completed) {
+        entry.completed++;
+        entry.revenue += o.totalAmount || 0;
+      }
+    }
+
     const analytics = crops.map((crop) => {
-      const cropOrders = orders.filter((o) => (o.cropId as unknown as { _id?: string })?._id?.toString() === String(crop._id));
-      const completedCropOrders = cropOrders.filter((o) => o.orderStatus === OrderStatus.Completed);
+      const stat = orderStatsByCrop.get(String(crop._id)) ?? { received: 0, completed: 0, revenue: 0 };
       return {
         cropId: crop._id, cropName: crop.cropName, category: crop.category, price: crop.price,
         rating: crop.rating, reviews: crop.totalReviews, views: crop.views,
-        unitsSold: crop.sold, ordersReceived: cropOrders.length,
-        totalRevenue: completedCropOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
-        avgOrderValue: completedCropOrders.length > 0 ? (completedCropOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0) / completedCropOrders.length).toFixed(2) : 0,
+        unitsSold: crop.sold, ordersReceived: stat.received,
+        totalRevenue: stat.revenue,
+        avgOrderValue: stat.completed > 0 ? (stat.revenue / stat.completed).toFixed(2) : 0,
         conversionRate: (crop.views ?? 0) > 0 ? (((crop.sold ?? 0) / (crop.views ?? 1)) * 100).toFixed(2) : 0,
         currentQuantity: crop.quantity, status: crop.status,
-        performanceScore: calculatePerformanceScore(crop, cropOrders.length),
+        performanceScore: calculatePerformanceScore(crop, stat.received),
       };
     });
     analytics.sort((a, b) => b.totalRevenue - a.totalRevenue);
