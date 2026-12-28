@@ -3,10 +3,24 @@ import { createHash } from 'crypto';
 import IdempotencyKey from '../models/IdempotencyKey.js';
 import { sendError } from '../utils/apiResponse.js';
 
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+  const entries = Object.keys(value as Record<string, unknown>)
+    .sort()
+    .map((k) => JSON.stringify(k) + ':' + stableStringify((value as Record<string, unknown>)[k]));
+  return '{' + entries.join(',') + '}';
+}
+
 export const idempotency = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  const key = req.headers['idempotency-key'] as string;
+  const rawKey = req.headers['idempotency-key'];
+  const key = typeof rawKey === 'string' ? rawKey.trim() : '';
   if (!key) {
     sendError(res, 'Idempotency-Key header is required', 400);
+    return;
+  }
+  if (key.length > 128) {
+    sendError(res, 'Idempotency-Key header must not exceed 128 characters', 400);
     return;
   }
 
@@ -16,7 +30,7 @@ export const idempotency = async (req: Request, res: Response, next: NextFunctio
     return;
   }
 
-  const requestHash = createHash('sha256').update(JSON.stringify(req.body)).digest('hex');
+  const requestHash = createHash('sha256').update(stableStringify(req.body ?? {})).digest('hex');
   const now = new Date();
   
   try {
