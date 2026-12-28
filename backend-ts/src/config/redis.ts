@@ -59,10 +59,17 @@ export const redisClient = {
     if (!this.isReady || !rawClient) return null;
     return rawClient.set(key, value, 'EX', ttlSeconds);
   },
-  async set(key: string, value: string, options?: { EX?: number } | any): Promise<string | null> {
+  async set(key: string, value: string, options?: { EX?: number; PX?: number; NX?: boolean; XX?: boolean } | any): Promise<string | null> {
     if (!this.isReady || !rawClient) return null;
-    if (options && typeof options === 'object' && options.EX !== undefined) {
-      return rawClient.set(key, value, 'EX', options.EX);
+    if (options && typeof options === 'object') {
+      const args: Array<string | number> = [];
+      if (options.EX !== undefined) args.push('EX', options.EX);
+      else if (options.PX !== undefined) args.push('PX', options.PX);
+      if (options.NX) args.push('NX');
+      else if (options.XX) args.push('XX');
+      if (args.length > 0) {
+        return (rawClient.set as (...a: any[]) => Promise<string | null>)(key, value, ...args);
+      }
     }
     return rawClient.set(key, value);
   },

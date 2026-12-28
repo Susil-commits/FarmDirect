@@ -5,7 +5,6 @@ import CropListing from '../models/CropListing.js';
 import Notification from '../models/Notification.js';
 import { redisClient } from '../config/redis.js';
 import { llmClient } from '../ai/llmClient.js';
-import { emitToUser } from '../socket/socketManager.js';
 import { UserRole, UserStatus, OrderStatus, NotificationType, NotificationPriority } from '../types/enums.js';
 import { calculateCropDaysOfCover } from '../services/inventoryService.js';
 import logger from '../utils/logger.js';
@@ -36,7 +35,9 @@ export async function computeFarmerWeeklyKpis(farmerId: Types.ObjectId | string)
     farmerId: parsedFarmerId,
     orderStatus: OrderStatus.Completed,
     createdAt: { $gte: sevenDaysAgo },
-  }).lean();
+  })
+    .select('cropId cropName quantity totalAmount')
+    .lean();
 
   const orderCount = orders.length;
   const totalRevenue = orders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
@@ -152,7 +153,7 @@ export async function generateWeeklyDigestForFarmer(
     },
   });
 
-  emitToUser(String(farmerId), 'notification:new', notification);
+  // Notification post('save') hook already dispatches notification:new once
   return notification;
 }
 
@@ -187,15 +188,18 @@ export async function runWeeklyDigestJob(): Promise<{ processed: number; skipped
   }
 
   try {
-    const farmers = await User.find({
-      role: UserRole.Farmer,
-      status: UserStatus.Active,
-    }).lean().select('_id state city notificationPreferences');
-
     let processed = 0;
     let skipped = 0;
 
-    for (const farmer of farmers) {
+    const cursor = User.find({
+      role: UserRole.Farmer,
+      status: UserStatus.Active,
+    })
+      .select('_id state city notificationPreferences')
+      .lean()
+      .cursor();
+
+    for await (const farmer of cursor) {
       try {
         const lang = (farmer.state?.toLowerCase().includes('odisha') ? 'od' : 'en') as 'en' | 'hi' | 'od';
         const res = await generateWeeklyDigestForFarmer(farmer._id, lang);
@@ -229,6 +233,7 @@ export function startWeeklyDigestWorker(intervalMs = 24 * 60 * 60 * 1000): void 
         logger.warn({ err: err?.message || err }, 'Weekly digest job periodic run failed');
       });
     }, intervalMs);
+    weeklyDigestIntervalHandle.unref();
 
     logger.info('[WeeklyDigestWorker] Weekly digest worker scheduled (every 24h)');
   } else {
