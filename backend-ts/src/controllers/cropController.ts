@@ -157,8 +157,18 @@ export async function createCrop(req: Request, res: Response, next: NextFunction
 
 export async function getCrops(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const sortedQuery = Object.keys(req.query).sort().reduce<Record<string, unknown>>((acc, k) => { acc[k] = req.query[k]; return acc; }, {});
-    const cacheKey = `crops:${JSON.stringify(sortedQuery)}`;
+    const ALLOWED_CACHE_PARAMS = [
+      'category', 'cropType', 'minPrice', 'maxPrice', 'search',
+      'location', 'rating', 'certifications', 'sortBy', 'sortOrder', 'page', 'limit',
+    ];
+    const cacheParams: Record<string, string> = {};
+    for (const key of ALLOWED_CACHE_PARAMS) {
+      const val = req.query[key];
+      if (val !== undefined && val !== '') {
+        cacheParams[key] = String(val).trim().slice(0, 100);
+      }
+    }
+    const cacheKey = `crops:${JSON.stringify(cacheParams)}`;
     const cachedResponse = await getCache(cacheKey);
     if (cachedResponse) {
       res.status(200).json(cachedResponse);
@@ -192,8 +202,8 @@ export async function getCrops(req: Request, res: Response, next: NextFunction):
       const price: Record<string, number> = {};
       const numMin = Number(minPrice);
       const numMax = Number(maxPrice);
-      if (!Number.isNaN(numMin)) price.$gte = numMin;
-      if (!Number.isNaN(numMax)) price.$lte = numMax;
+      if (minPrice !== undefined && minPrice !== '' && Number.isFinite(numMin) && numMin >= 0) price.$gte = numMin;
+      if (maxPrice !== undefined && maxPrice !== '' && Number.isFinite(numMax) && numMax >= 0) price.$lte = numMax;
       if (Object.keys(price).length > 0) query.price = price;
     }
 
@@ -201,7 +211,9 @@ export async function getCrops(req: Request, res: Response, next: NextFunction):
       const cleanLoc = location.trim().replace(/[^a-zA-Z0-9\s,_-]/g, '').slice(0, 100);
       if (cleanLoc) query.pickupLocation = { $regex: cleanLoc, $options: 'i' };
     }
-    if (rating && !Number.isNaN(Number(rating))) query.rating = { $gte: Number(rating) };
+    if (rating !== undefined && rating !== '' && Number.isFinite(Number(rating)) && Number(rating) >= 0 && Number(rating) <= 5) {
+      query.rating = { $gte: Number(rating) };
+    }
 
     if (certifications && typeof certifications === 'string') {
       const certList = certifications.split(',').map((c) => c.trim().replace(/[^a-zA-Z0-9\s_-]/g, '')).filter(Boolean);
@@ -229,7 +241,7 @@ export async function getCrops(req: Request, res: Response, next: NextFunction):
 
     const [crops, total] = await Promise.all([
       CropListing.find(safeQuery).lean()
-        .populate('farmerId', 'firstName lastName name avatar rating farmName location city state')
+        .populate('farmerId', 'firstName lastName name profilePicture avatar rating farmName location city state')
         .skip(skip)
         .limit(limit)
         .sort(sortOptions),
@@ -259,7 +271,7 @@ export async function getTrendingCrops(req: Request, res: Response, next: NextFu
       listingApprovalStatus: ListingApprovalStatus.Approved,
     })
       .lean()
-      .populate('farmerId', 'firstName lastName name avatar rating farmName location city state')
+      .populate('farmerId', 'firstName lastName name profilePicture avatar rating farmName location city state')
       .limit(limit)
       .sort({ sold: -1, views: -1, rating: -1, totalReviews: -1 });
     res.status(200).json({ crops });
@@ -291,7 +303,7 @@ export async function getSimilarCrops(req: Request, res: Response, next: NextFun
         $or: [{ category: crop.category }, { cropType: crop.cropType }],
       })
         .lean()
-        .populate('farmerId', 'firstName lastName name avatar rating farmName location city state')
+        .populate('farmerId', 'firstName lastName name profilePicture avatar rating farmName location city state')
         .limit(limit)
         .sort({ rating: -1, sold: -1 });
     }
@@ -364,7 +376,7 @@ export async function getCropById(req: Request, res: Response, next: NextFunctio
     }
     const crop = await CropListing.findById(req.params.id)
       .populate([
-        { path: 'farmerId', select: 'firstName lastName name avatar rating farmName location city state phone' },
+        { path: 'farmerId', select: 'firstName lastName name profilePicture avatar rating farmName location city state phone' },
         { path: 'interestedBuyers.buyerId', select: 'firstName lastName name phone email city state' },
       ]);
     if (!crop) {
