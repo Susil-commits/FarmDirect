@@ -1,11 +1,15 @@
 
 export const formatCurrency = (amount, currency = 'INR') => {
   const num = Number(amount);
-  if (isNaN(num)) return '₹0';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency
-  }).format(num);
+  if (!Number.isFinite(num)) return '₹0';
+  try {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency,
+    }).format(num);
+  } catch {
+    return `₹${new Intl.NumberFormat('en-IN').format(num)}`;
+  }
 };
 
 export const formatDate = (date, format = 'short') => {
@@ -61,13 +65,16 @@ export const formatPhoneNumber = (phone) => {
 };
 
 export const formatNumber = (num) => {
-  if (num === null || num === undefined || isNaN(Number(num))) return '0';
-  return new Intl.NumberFormat('en-IN').format(num);
+  if (num === null || num === undefined || num === '') return '0';
+  const parsed = Number(num);
+  if (!Number.isFinite(parsed)) return '0';
+  return new Intl.NumberFormat('en-IN').format(parsed);
 };
 
 export const truncateText = (text, length = 100) => {
-  if (!text) return '';
-  return text.length > length ? text.substring(0, length) + '...' : text;
+  if (text === null || text === undefined) return '';
+  const str = String(text);
+  return str.length > length ? str.substring(0, length) + '...' : str;
 };
 
 export const formatRating = (rating) => {
@@ -141,13 +148,14 @@ export const getInitials = (firstName, lastName) => {
 };
 
 export const formatFileSize = (bytes) => {
-  if (bytes === 0) return '0 Bytes';
-  
+  const num = Number(bytes);
+  if (!Number.isFinite(num) || num <= 0) return '0 Bytes';
+
   const k = 1024;
-  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  
-  return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(sizes.length - 1, Math.floor(Math.log(num) / Math.log(k)));
+
+  return Math.round((num / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
 };
 
 export const getPriorityColor = (priority) => {
@@ -255,8 +263,16 @@ export const getImageUrl = (url, categoryOrName = '', options = {}) => {
     return cleanUrl;
   }
 
-  if (cleanUrl.startsWith('data:')) {
+  const lowerUrl = cleanUrl.toLowerCase();
+  if (lowerUrl.startsWith('javascript:') || lowerUrl.startsWith('vbscript:')) {
+    return getCropFallbackImage(categoryOrName);
+  }
+
+  if (lowerUrl.startsWith('data:image/')) {
     return cleanUrl;
+  }
+  if (lowerUrl.startsWith('data:')) {
+    return getCropFallbackImage(categoryOrName);
   }
 
   let normalizedPath = cleanUrl.startsWith('/') ? cleanUrl : '/' + cleanUrl;
