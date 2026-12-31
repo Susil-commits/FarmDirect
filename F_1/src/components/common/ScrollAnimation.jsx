@@ -2,41 +2,45 @@ import { useEffect, useRef, useState } from 'react';
 
 export default function ScrollAnimation({ children, className = '', style = {} }) {
   const ref = useRef(null);
-  const [isVisible, setIsVisible] = useState(false);
+  const [isVisible, setIsVisible] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return true;
+    if (typeof IntersectionObserver === 'undefined') return true;
+    return false;
+  });
 
   useEffect(() => {
+    if (isVisible) return undefined;
+
+    const currentRef = ref.current;
+    if (!currentRef) return undefined;
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
           setIsVisible(true);
-          observer.unobserve(entry.target);
+          observer.disconnect();
         }
       },
       { threshold: 0.1 }
     );
 
-    const currentRef = ref.current;
+    observer.observe(currentRef);
 
-    if (currentRef) {
-      observer.observe(currentRef);
-      
-      const rect = currentRef.getBoundingClientRect();
-      if (rect.top < window.innerHeight && rect.bottom > 0) {
-        setIsVisible(true);
-        observer.unobserve(currentRef);
-      }
+    const rect = currentRef.getBoundingClientRect();
+    if (rect.top < window.innerHeight && rect.bottom > 0) {
+      setIsVisible(true);
+      observer.disconnect();
     }
 
     return () => {
-      if (currentRef) {
-        observer.unobserve(currentRef);
-      }
+      observer.disconnect();
     };
-  }, []);
+  }, [isVisible]);
 
   return (
-    <div 
-      ref={ref} 
+    <div
+      ref={ref}
       className={`${className} ${isVisible ? 'visible' : ''}`}
       style={style}
     >

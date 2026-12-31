@@ -1071,7 +1071,10 @@ body {
   .shadow-pulse,
   .animate-color-shift,
   .animate-gradient-text,
-  .pulse-ring {
+  .pulse-ring,
+  .animate-marquee,
+  .animate-soundwave,
+  .animate-flow-cable {
     animation: none !important;
   }
 }
@@ -1164,4 +1167,14 @@ body {
 
 .animate-flow-cable {
   animation: flowCable 1.5s linear infinite;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+:focus-visible {
+  outline: 2px solid #D97736;
+  outline-offset: 2px;
 }
