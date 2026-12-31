@@ -19,8 +19,6 @@ export default function HowItWorksSection() {
             Connecting local growers directly with buyers for 100% fresh, fair, and field-traceable harvests.
           </p>
         </ScrollAnimation>
-
-        {}
         <div className="mb-20">
           <ScrollAnimation className="mb-8">
             <h3 className="font-serif-display text-2xl md:text-3xl font-bold text-[#132E20] flex items-center justify-center gap-3">
@@ -30,7 +28,6 @@ export default function HowItWorksSection() {
           </ScrollAnimation>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {}
             <ScrollAnimation className="h-full">
               <div className="h-full bg-white/90 border border-[#132E20]/12 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all duration-300 group hover:-translate-y-1 relative overflow-hidden flex flex-col justify-between">
                 <div>
@@ -41,7 +38,7 @@ export default function HowItWorksSection() {
                     </div>
                   </div>
                   <h4 className="font-serif-display text-2xl font-bold text-[#132E20] mb-3">Sign Up & Explore</h4>
-                  <p className="font-sans-body text-xs text-[#132E20]/75 leading-relaxed mb-4">
+                  <p className="font-sans-body text-sm text-[#132E20]/75 leading-relaxed mb-4">
                     Create a buyer account in seconds. Access 100+ fresh organic veggies, fruits & grains directly from verified local farms.
                   </p>
                 </div>
@@ -57,8 +54,6 @@ export default function HowItWorksSection() {
                 </div>
               </div>
             </ScrollAnimation>
-
-            {}
             <ScrollAnimation className="h-full" style={{ animationDelay: '0.1s' }}>
               <div className="h-full bg-white/90 border border-[#132E20]/12 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all duration-300 group hover:-translate-y-1 relative overflow-hidden flex flex-col justify-between">
                 <div>
@@ -69,7 +64,7 @@ export default function HowItWorksSection() {
                     </div>
                   </div>
                   <h4 className="font-serif-display text-2xl font-bold text-[#132E20] mb-3">Select & Order Direct</h4>
-                  <p className="font-sans-body text-xs text-[#132E20]/75 leading-relaxed mb-4">
+                  <p className="font-sans-body text-sm text-[#132E20]/75 leading-relaxed mb-4">
                     Choose your harvest batch, check farmer ratings & QR soil reports, or submit custom bulk contract offers directly to growers.
                   </p>
                 </div>
@@ -85,8 +80,6 @@ export default function HowItWorksSection() {
                 </div>
               </div>
             </ScrollAnimation>
-
-            {}
             <ScrollAnimation className="h-full" style={{ animationDelay: '0.2s' }}>
               <div className="h-full bg-white/90 border border-[#132E20]/12 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all duration-300 group hover:-translate-y-1 relative overflow-hidden flex flex-col justify-between">
                 <div>
@@ -97,7 +90,7 @@ export default function HowItWorksSection() {
                     </div>
                   </div>
                   <h4 className="font-serif-display text-2xl font-bold text-[#132E20] mb-3">Field-Fresh Delivery</h4>
-                  <p className="font-sans-body text-xs text-[#132E20]/75 leading-relaxed mb-4">
+                  <p className="font-sans-body text-sm text-[#132E20]/75 leading-relaxed mb-4">
                     Harvested fresh at dawn and dispatched straight to your doorstep in 4 to 12 hours with 256-bit secure payment protection.
                   </p>
                 </div>
@@ -117,16 +110,15 @@ export default function HowItWorksSection() {
 
           <div className="mt-8 text-center">
             <button
+              type="button"
               onClick={() => navigate('/marketplace')}
-              className="inline-flex items-center gap-2 bg-[#132E20] hover:bg-[#1B3B2B] text-[#FBF8F3] font-sans-body px-6 py-3 rounded-full font-semibold text-sm shadow-md transition-all cursor-pointer group"
+              className="inline-flex items-center gap-2 bg-[#132E20] hover:bg-[#1B3B2B] text-[#FBF8F3] font-sans-body px-6 py-3 rounded-full font-semibold text-sm shadow-md transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97736] focus-visible:ring-offset-2"
             >
               <span>Explore Marketplace as Buyer</span>
               <ArrowRight className="w-4 h-4 text-[#D97736] group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
         </div>
-
-        {}
         <div>
           <ScrollAnimation className="mb-8">
             <h3 className="font-serif-display text-2xl md:text-3xl font-bold text-[#132E20] flex items-center justify-center gap-3">
@@ -136,7 +128,6 @@ export default function HowItWorksSection() {
           </ScrollAnimation>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {}
             <ScrollAnimation className="h-full">
               <div className="h-full bg-[#132E20] text-[#FBF8F3] border border-white/10 rounded-3xl p-8 shadow-md hover:shadow-xl transition-all duration-300 group hover:-translate-y-1 relative overflow-hidden flex flex-col justify-between">
                 <div>
@@ -147,7 +138,7 @@ export default function HowItWorksSection() {
                     </div>
                   </div>
                   <h4 className="font-serif-display text-2xl font-bold text-[#FBF8F3] mb-3">Register & Verify KYC</h4>
-                  <p className="font-sans-body text-xs text-[#FBF8F3]/75 leading-relaxed mb-4">
+                  <p className="font-sans-body text-sm text-[#FBF8F3]/75 leading-relaxed mb-4">
                     Set up your farm profile with land records & Government ID. Fast 24-hour verification unlocks direct trade access.
                   </p>
                 </div>
@@ -163,8 +154,6 @@ export default function HowItWorksSection() {
                 </div>
               </div>
             </ScrollAnimation>
-
-            {}
             <ScrollAnimation className="h-full" style={{ animationDelay: '0.1s' }}>
               <div className="h-full bg-[#132E20] text-[#FBF8F3] border border-white/10 rounded-3xl p-8 shadow-md hover:shadow-xl transition-all duration-300 group hover:-translate-y-1 relative overflow-hidden flex flex-col justify-between">
                 <div>
@@ -175,7 +164,7 @@ export default function HowItWorksSection() {
                     </div>
                   </div>
                   <h4 className="font-serif-display text-2xl font-bold text-[#FBF8F3] mb-3">List Crop via Voice or Form</h4>
-                  <p className="font-sans-body text-xs text-[#FBF8F3]/75 leading-relaxed mb-4">
+                  <p className="font-sans-body text-sm text-[#FBF8F3]/75 leading-relaxed mb-4">
                     Dictate crop details in your regional language or fill out a simple form. Set your own prices without commission cuts.
                   </p>
                 </div>
@@ -191,8 +180,6 @@ export default function HowItWorksSection() {
                 </div>
               </div>
             </ScrollAnimation>
-
-            {}
             <ScrollAnimation className="h-full" style={{ animationDelay: '0.2s' }}>
               <div className="h-full bg-[#132E20] text-[#FBF8F3] border border-white/10 rounded-3xl p-8 shadow-md hover:shadow-xl transition-all duration-300 group hover:-translate-y-1 relative overflow-hidden flex flex-col justify-between">
                 <div>
@@ -203,7 +190,7 @@ export default function HowItWorksSection() {
                     </div>
                   </div>
                   <h4 className="font-serif-display text-2xl font-bold text-[#FBF8F3] mb-3">Earn Direct to Bank</h4>
-                  <p className="font-sans-body text-xs text-[#FBF8F3]/75 leading-relaxed mb-4">
+                  <p className="font-sans-body text-sm text-[#FBF8F3]/75 leading-relaxed mb-4">
                     Receive direct orders from buyers and institutions. Enjoy instant 24-hour bank payout upon batch dispatch.
                   </p>
                 </div>
@@ -223,8 +210,9 @@ export default function HowItWorksSection() {
 
           <div className="mt-8 text-center">
             <button
+              type="button"
               onClick={() => navigate('/join-farmer')}
-              className="inline-flex items-center gap-2 bg-[#D97736] hover:bg-[#C86428] text-white font-sans-body px-6 py-3 rounded-full font-semibold text-sm shadow-md transition-all cursor-pointer group"
+              className="inline-flex items-center gap-2 bg-[#D97736] hover:bg-[#C86428] text-white font-sans-body px-6 py-3 rounded-full font-semibold text-sm shadow-md transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#132E20] focus-visible:ring-offset-2"
             >
               <span>Join as Verified Farmer</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />

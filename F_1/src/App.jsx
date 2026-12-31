@@ -110,7 +110,7 @@ function App() {
     };
 
     const currentUserRole = getUserRole();
-    const routePath = typeof currentRoute === 'string' ? (currentRoute.split('?')[0] || '/') : '/';
+    const routePath = typeof currentRoute === 'string' ? (currentRoute.split(/[?#]/)[0] || '/') : '/';
     const verificationStatus = localStorage.getItem('verificationStatus') || user?.kycStatus;
     const publicRoutes = [
       '/auth/login', '/auth/register', '/auth/google/callback', '/auth/github/callback',
